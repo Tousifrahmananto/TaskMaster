@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>The task master</title>
-<meta name="claude:search" content="An overview of a Discord bot for a dev team that tracks work shifts, assigns and reviews tasks, and posts GitHub pushes, pull requests and CI failures into the team's channels. The workflows are drawn as a transit map with shift, task and code lines meeting at the review step. It lists every command, the automatic jobs, how it runs on free Cloudflare hosting, and what data it keeps.">
+<meta name="claude:search" content="An overview of a Discord bot that dev teams add to their servers to track work shifts, assign and review tasks, and post GitHub pushes, pull requests and CI failures into their channels. The workflows are drawn as a transit map with shift, task and code lines meeting at the review step. It lists every command, the automatic jobs, per-server setup, how it runs on free Cloudflare hosting, and what data it keeps, with an Add to Discord link.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -31,6 +31,15 @@ code{font:14px/1.4 ui-monospace,Consolas,monospace;background:var(--panel);paddi
 .wrap{max-width:1240px;margin:0 auto}
 .hero{background:var(--green);color:#fff}
 .hero .lede{font-size:18px;color:#d7ebe4;max-width:60ch;margin-top:14px}
+.brand{display:flex;align-items:center;gap:16px}
+.brand svg{width:56px;height:56px;flex:none;border-radius:14px}
+.cta{display:inline-flex;align-items:center;min-height:44px;padding:10px 18px;margin-top:18px;border-radius:8px;background:var(--lime);color:#0b2a24;font-weight:600;text-decoration:none}
+.hero a.cta{color:#0b2a24}
+.cta:hover,.cta:focus-visible{background:#e6f5c8;outline:2px solid #fff;outline-offset:2px}
+.steps{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.steps li{background:var(--bg);border-radius:10px;padding:16px 18px;border:1px solid var(--rule)}
+.steps b{display:block;font-family:"Inter Tight",Inter,sans-serif;font-size:19px;margin-bottom:4px}
+@media(max-width:800px){.steps{grid-template-columns:minmax(0,1fr)}}
 .hero a{color:var(--lime)}
 .keys{display:flex;flex-wrap:wrap;gap:10px 22px;margin:22px 0 6px;font-size:15px;color:#e6f5ee}
 .keys span{display:inline-flex;align-items:center;gap:8px}
@@ -84,8 +93,12 @@ footer{color:var(--mute);font-size:14px}
 
 <header class="band hero">
   <div class="wrap">
-    <h1>The task master</h1>
-    <p class="lede">A Discord bot for our dev team. It tracks who is on shift, sends tasks from leads to developers and back for review, and brings GitHub pushes, pull requests and CI failures into Discord, so the day's work is visible in one place.</p>
+    <div class="brand">
+      <svg viewBox="0 0 1024 1024" aria-hidden="true"><rect width="1024" height="1024" fill="#00463c"/><g transform="translate(512 512) scale(1.22) translate(-524 -448)" fill="none" stroke-width="46" stroke-linecap="round" stroke-linejoin="round"><polyline points="290,364 450,514 742,206" stroke="#8fd3ff"/><polyline points="290,452 450,602 742,294" stroke="#d4f07a"/><polyline points="290,540 450,690 742,382" stroke="#ff6f59"/><line x1="450" y1="514" x2="450" y2="690" stroke="#00463c" stroke-width="26"/><line x1="450" y1="514" x2="450" y2="690" stroke="#fff" stroke-width="12"/><g fill="#fff" stroke="#00463c" stroke-width="9"><circle cx="450" cy="514" r="19"/><circle cx="450" cy="602" r="19"/><circle cx="450" cy="690" r="19"/><circle cx="290" cy="364" r="19"/><circle cx="290" cy="452" r="19"/><circle cx="290" cy="540" r="19"/></g></g></svg>
+      <h1>The task master</h1>
+    </div>
+    <p class="lede">A Discord bot for dev teams. It tracks who is on shift, sends tasks from leads to developers and back for review, and brings GitHub pushes, pull requests and CI failures into Discord, so the day's work is visible in one place. Any server can add it, and each keeps its own settings and data.</p>
+    <a class="cta" href="https://taskmaster.tousifrahmananto.me/invite">Add to Discord</a>
     <div class="keys">
       <span><i style="background:var(--lime)"></i>Shift line: clocking in and out</span>
       <span><i style="background:var(--coral)"></i>Task line: assign, submit, review</span>
@@ -146,7 +159,7 @@ footer{color:var(--mute);font-size:14px}
 </header>
 
 <nav class="nav" aria-label="Sections"><div class="scroll">
-  <a href="#flows">Workflows</a><a href="#commands">Commands</a><a href="#automatic">Automatic jobs</a><a href="#hosting">How it runs</a><a href="#data">Data &amp; privacy</a><a href="#rollout">Rollout</a>
+  <a href="#flows">Workflows</a><a href="#commands">Commands</a><a href="#automatic">Automatic jobs</a><a href="#hosting">How it runs</a><a href="#data">Data &amp; privacy</a><a href="#start">Get started</a>
 </div></nav>
 
 <main>
@@ -157,10 +170,10 @@ footer{color:var(--mute);font-size:14px}
     <div class="flow" style="border-color:var(--lime)">
       <h3>Shifts</h3>
       <ol>
-        <li>At the start of a shift (2–9 pm), the developer types <code>/login</code>.</li>
+        <li>At the start of a shift, the developer types <code>/login</code>.</li>
         <li><code>/break</code> and <code>/resume</code> pause the clock. Break time isn't counted.</li>
         <li><code>/logoff</code> saves the shift and shows the hours worked.</li>
-        <li>If someone forgets, the shift closes itself at 10 pm and counts up to 9 pm. They get a ping about it.</li>
+        <li>If someone forgets, the shift closes itself an hour after the server's shift end (9 pm by default) and counts up to the shift end. They get a ping about it.</li>
       </ol>
       <div class="msg"><b>Bot reply</b>🔴 @Rafi ended their shift: 2:02 PM → 9:01 PM, worked <b style="display:inline;color:inherit">6h 29m</b> (30m break).</div>
     </div>
@@ -205,6 +218,7 @@ footer{color:var(--mute);font-size:14px}
       <tr><td><code>/git pr number [repo]</code></td><td><span class="who">anyone</span></td><td>One PR: state, author, branches, size, and who approved or asked for changes.</td></tr>
       <tr><td><code>/git prs [repo]</code></td><td><span class="who">anyone</span></td><td>Open PRs across all tracked repos.</td></tr>
       <tr><td><code>/linkgithub username</code></td><td><span class="who">anyone</span></td><td>Connect your GitHub name so CI failures and change requests ping you.</td></tr>
+      <tr><td><code>/setup</code></td><td><span class="who lead">admin</span></td><td>This server's channels, lead role, repos, timezone and shift end, plus its own GitHub webhook address and secret. Only people with Manage Server see it.</td></tr>
     </tbody>
   </table>
 </div></section>
@@ -242,7 +256,7 @@ footer{color:var(--mute);font-size:14px}
         <text x="170" y="226" class="lbl">webhooks</text>
         <text x="390" y="120" class="lbl">reads/writes</text>
       </svg>
-      <figcaption>Every request from Discord and GitHub is signature-checked before the bot acts on it.</figcaption>
+      <figcaption>Every request from Discord and GitHub is signature-checked before the bot acts on it. Each server's GitHub events arrive on their own address, with their own secret.</figcaption>
     </figure>
   </div>
   <div>
@@ -264,8 +278,8 @@ footer{color:var(--mute);font-size:14px}
 <section class="band" id="data"><div class="wrap grid2">
   <div>
     <h2>What it keeps, and what it doesn't</h2>
-    <p>It saves only what the features need: Discord user IDs (not names or messages), shift times and breaks, tasks with their notes and reviews, linked PR links, and GitHub usernames people choose to link.</p>
-    <p>It doesn't read chat, share data or show ads. Everything sits in our own Cloudflare account.</p>
+    <p>It saves only what the features need: Discord user IDs (not names or messages), shift times and breaks, tasks with their notes and reviews, linked PR links, GitHub usernames people choose to link, and each server's <code>/setup</code> choices.</p>
+    <p>Every record belongs to one server, and a server's commands only ever see its own records. GitHub tokens an admin saves are stored encrypted. It doesn't read chat, share data or show ads.</p>
   </div>
   <div class="card" style="align-self:start">
     <h3>Published policies</h3>
@@ -274,20 +288,25 @@ footer{color:var(--mute);font-size:14px}
   </div>
 </div></section>
 
-<section class="band" id="rollout" style="background:var(--panel)"><div class="wrap">
-  <h2>Where it stands, and what's left to roll it out</h2>
-  <p class="sub">The bot is live and in testing on a test server. Moving it to the team server takes the items marked "to do".</p>
+<section class="band" id="start" style="background:var(--panel)"><div class="wrap">
+  <h2>Add it to your server in three steps</h2>
+  <p class="sub">It takes about five minutes. You need the Manage Server permission.</p>
+  <ol class="steps">
+    <li><b>1. Invite</b>Open <a href="https://taskmaster.tousifrahmananto.me/invite">taskmaster.tousifrahmananto.me/invite</a>, pick your server and authorize. The bot only asks to view channels and send messages.</li>
+    <li><b>2. Run /setup</b>Pick the tasks channel, the dev-feed channel and the lead role from Discord's lists. Change timezone and shift end if yours differ.</li>
+    <li><b>3. Connect GitHub</b>Optional. Add repos with <code>/setup repos:</code>, then paste the webhook address and secret it shows into each repo's settings.</li>
+  </ol>
+  <h3 style="margin-top:32px">Where it stands</h3>
   <ul class="check">
-    <li><span class="st done">Done</span><span>Bot running on Cloudflare, with its database, the 15-minute timer, and the privacy and terms pages.</span></li>
-    <li><span class="st done">Done</span><span>Discord app connected, and all 10 commands registered on the test server.</span></li>
-    <li><span class="st todo">To do</span><span>Pick the team lead role. Its ID unlocks <code>/assign</code>, <code>/report</code> and the review buttons.</span></li>
-    <li><span class="st todo">To do</span><span>List the GitHub repos to track, and add a read-only GitHub token.</span></li>
-    <li><span class="st todo">To do</span><span>Add the webhook to each repo (or once for the whole GitHub org): pushes, PRs, reviews and workflow runs.</span></li>
-    <li><span class="st todo">To do</span><span>Invite the bot to the team server, set its #tasks and #dev-feed channels, and register the commands there.</span></li>
+    <li><span class="st done">Done</span><span>Live at taskmaster.tousifrahmananto.me on Cloudflare, with its database, the 15-minute timer, and the privacy and terms pages.</span></li>
+    <li><span class="st done">Done</span><span>Works in any number of servers, each with its own <code>/setup</code>, data, repos and webhook. 11 commands available everywhere.</span></li>
+    <li><span class="st done">Done</span><span>Step-by-step install guide on GitHub, including a prompt for hosting your own copy with an AI coding agent.</span></li>
+    <li><span class="st todo">To do</span><span>Run one full task through the test server: assign, submit, request changes, approve.</span></li>
+    <li><span class="st todo">To do</span><span>Connect the GitHub webhook on the test server and check that a push shows up in #dev-feed.</span></li>
   </ul>
 </div></section>
 </main>
 
-<footer class="band"><div class="wrap">The task master · runs on Cloudflare Workers + D1 · shift hours are 2 pm to 9 pm, Dhaka time (UTC+6)</div></footer>
+<footer class="band"><div class="wrap">The task master · runs on Cloudflare Workers + D1 · <a href="https://taskmaster.tousifrahmananto.me/privacy">Privacy</a> · <a href="https://taskmaster.tousifrahmananto.me/terms">Terms</a></div></footer>
 </body>
 </html>
