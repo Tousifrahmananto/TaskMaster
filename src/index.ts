@@ -9,6 +9,10 @@ export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const { pathname, origin } = new URL(req.url);
     if (req.method !== 'POST') {
+      // Short install link: /invite → Discord's add-bot page (View Channels + Send Messages).
+      if (pathname === '/invite') {
+        return Response.redirect(`https://discord.com/oauth2/authorize?client_id=${env.DISCORD_APP_ID}&scope=bot+applications.commands&permissions=3072`, 302);
+      }
       const html = pathname === '/privacy' ? privacyHtml : pathname === '/terms' ? termsHtml : null;
       if (html) return new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8' } });
       return new Response('SDO Shift Tracker is running.');

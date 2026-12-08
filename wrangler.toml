@@ -2,6 +2,11 @@ name = "sdo-shift-tracker"
 main = "src/index.ts"
 compatibility_date = "2025-06-01"
 
+# Own address; the workers.dev one keeps working too
+workers_dev = true
+preview_urls = false
+routes = [{ pattern = "taskmaster.tousifrahmananto.me", custom_domain = true }]
+
 [triggers]
 # Deadline reminders + auto-closing forgotten shifts
 crons = ["*/15 * * * *"]
