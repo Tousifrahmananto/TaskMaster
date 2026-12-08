@@ -1,0 +1,255 @@
+import { Env, Task, Shift, json, reply, ts, postMessage, editOriginal, clip } from './discord';
+import { gitCommits, gitPr, gitPrs, repoList } from './github';
+import { parseDeadline, fmtMinutes, minutesBetween, workedMinutes } from './time';
+
+// ---------- pure helpers (unit tested) ----------
+
+export function submitError(task: Task | null, userId: string): string | null {
+  if (!task) return 'No task with that ID.';
+  if (task.assignee_id !== userId) return 'That task is not assigned to you.';
+  if (task.status === 'submitted') return 'Already submitted — waiting for review.';
+  if (task.status === 'approved') return 'That task is already approved.';
+  return null;
+}
+
+export function reviewError(task: Task | null): string | null {
+  if (!task) return 'Task not found.';
+  if (task.status !== 'submitted') return `Task #${task.id} is \`${task.status}\`, not waiting for review.`;
+  return null;
+}
+
+// ---------- shared ----------
+
+const opts = (list: any[] = []): Record<string, any> => Object.fromEntries(list.map((o) => [o.name, o.value]));
+const now = () => new Date().toISOString();
+export const getTask = (env: Env, id: number) => env.DB.prepare('SELECT * FROM tasks WHERE id = ?').bind(id).first<Task>();
+const openShift = (env: Env, userId: string) =>
+  env.DB.prepare('SELECT * FROM shifts WHERE user_id = ? AND end_at IS NULL').bind(userId).first<Shift>();
+
+/** Post the review message with Approve / Request changes, then mark the task submitted. */
+export async function submitTask(env: Env, t: Task, note: string, by: string) {
+  // Post first: if Discord fails the task stays open instead of stuck as submitted with no buttons.
+  const msg = await postMessage(env, env.TASKS_CHANNEL_ID, {
+    content: `📬 <@${t.assigner_id}> **Task #${t.id}** submitted by ${by}\n> ${t.description}\n**Note:** ${note}${t.pr_url ? `\n**PR:** <${t.pr_url}>` : ''}`,
+    components: [{
+      type: 1,
+      components: [
+        { type: 2, style: 3, label: 'Approve', custom_id: `approve:${t.id}` },
+        { type: 2, style: 4, label: 'Request changes', custom_id: `changes:${t.id}` },
+      ],
+    }],
+  });
+  await env.DB.prepare("UPDATE tasks SET status = 'submitted', submission_note = ?, submitted_at = ?, message_id = ? WHERE id = ?")
+    .bind(note, now(), msg.id, t.id).run();
+}
+
+// ---------- interaction routing ----------
+
+export async function handleInteraction(i: any, env: Env, ctx: ExecutionContext): Promise<Response> {
+  if (i.type === 1) return json({ type: 1 }); // PING
+
+  const userId: string = i.member?.user?.id ?? i.user?.id;
+  const isLead: boolean = (i.member?.roles ?? []).includes(env.LEAD_ROLE_ID);
+  const leadOnly = () => reply('Only team leads can do that.', true);
+
+  if (i.type === 4) { // autocomplete for /git repo
+    const focused = (i.data.options?.[0]?.options ?? []).find((o: any) => o.focused);
+    const q = String(focused?.value ?? '').toLowerCase();
+    const choices = repoList(env).filter((r) => r.toLowerCase().includes(q)).slice(0, 25).map((r) => ({ name: r, value: r }));
+    return json({ type: 8, data: { choices } });
+  }
+
+  if (i.type === 2) {
+    const o = opts(i.data.options);
+    switch (i.data.name) {
+      case 'login': return login(env, userId);
+      case 'logoff': return logoff(env, userId);
+      case 'break': return startBreak(env, userId);
+      case 'resume': return resume(env, userId);
+      case 'assign': return isLead ? assign(env, userId, o) : leadOnly();
+      case 'submit': return submit(env, userId, o);
+      case 'status': return status(env, o.user);
+      case 'report': return isLead ? report(env, o.days ?? 7) : leadOnly();
+      case 'linkgithub': return linkGithub(env, userId, o.username);
+      case 'git': {
+        const sub = i.data.options[0];
+        const so = opts(sub.options);
+        const work =
+          sub.name === 'commits' ? gitCommits(env, so.repo, so.branch, so.count ?? 5)
+          : sub.name === 'pr' ? gitPr(env, so.repo, so.number)
+          : gitPrs(env, so.repo);
+        // GitHub can be slower than Discord's 3s window: defer, then fill in.
+        ctx.waitUntil(work.catch((e: Error) => `⚠️ ${e.message}`).then((c) => editOriginal(env, i.token, c)));
+        return json({ type: 5 });
+      }
+    }
+    return reply('Unknown command.', true);
+  }
+
+  // Review buttons (type 3) and the request-changes modal (type 5)
+  if (i.type === 3 || i.type === 5) {
+    if (!isLead) return leadOnly();
+    const [action, idStr] = String(i.data.custom_id).split(':');
+    const id = Number(idStr);
+    if (action === 'changes') {
+      return json({
+        type: 9,
+        data: {
+          custom_id: `changesmodal:${id}`,
+          title: `Request changes on #${id}`,
+          components: [{ type: 1, components: [{ type: 4, custom_id: 'note', label: 'What needs to change?', style: 2, required: true, max_length: 1000 }] }],
+        },
+      });
+    }
+    if (action === 'approve' || action === 'changesmodal') {
+      const note: string | null = action === 'changesmodal' ? i.data.components[0].components[0].value : null;
+      return review(env, i, userId, id, note);
+    }
+  }
+  return reply('Unsupported interaction.', true);
+}
+
+// ---------- shifts ----------
+
+async function login(env: Env, userId: string) {
+  const start = now();
+  try {
+    await env.DB.prepare('INSERT INTO shifts (user_id, start_at) VALUES (?, ?)').bind(userId, start).run();
+  } catch (e) {
+    if (String(e).includes('UNIQUE')) return reply("You're already on shift. Use /logoff first.", true);
+    throw e;
+  }
+  return reply(`🟢 <@${userId}> started their shift at ${ts(start, 't')}.`);
+}
+
+async function logoff(env: Env, userId: string) {
+  const s = await openShift(env, userId);
+  if (!s) return reply("You're not on shift. Use /login first.", true);
+  const end = now();
+  const minutes = workedMinutes(s.start_at, end, s.break_minutes, s.break_start);
+  const breaks = minutesBetween(s.start_at, end) - minutes;
+  await env.DB.prepare('UPDATE shifts SET end_at = ?, minutes = ?, break_start = NULL WHERE id = ?').bind(end, minutes, s.id).run();
+  return reply(`🔴 <@${userId}> ended their shift: ${ts(s.start_at, 't')} → ${ts(end, 't')}, worked **${fmtMinutes(minutes)}**${breaks ? ` (${fmtMinutes(breaks)} break)` : ''}.`);
+}
+
+async function startBreak(env: Env, userId: string) {
+  const s = await openShift(env, userId);
+  if (!s) return reply("You're not on shift.", true);
+  if (s.break_start) return reply("You're already on a break. Use /resume.", true);
+  await env.DB.prepare('UPDATE shifts SET break_start = ? WHERE id = ?').bind(now(), s.id).run();
+  return reply(`☕ <@${userId}> is on a break.`);
+}
+
+async function resume(env: Env, userId: string) {
+  const s = await openShift(env, userId);
+  if (!s?.break_start) return reply("You're not on a break.", true);
+  const mins = minutesBetween(s.break_start, now());
+  await env.DB.prepare('UPDATE shifts SET break_minutes = break_minutes + ?, break_start = NULL WHERE id = ?').bind(mins, s.id).run();
+  return reply(`▶️ <@${userId}> is back (break: ${fmtMinutes(mins)}).`);
+}
+
+// ---------- tasks ----------
+
+async function assign(env: Env, assignerId: string, o: Record<string, any>) {
+  const deadline = parseDeadline(o.deadline, env.TZ_OFFSET);
+  if (!deadline) return reply(`Deadline must look like \`2026-12-31 17:00\` (timezone ${env.TZ_OFFSET}).`, true);
+  const task = await env.DB.prepare(
+    'INSERT INTO tasks (assignee_id, assigner_id, description, deadline, created_at) VALUES (?, ?, ?, ?, ?) RETURNING id',
+  ).bind(o.user, assignerId, o.description, deadline, now()).first<{ id: number }>();
+  const id = task!.id;
+  try {
+    await postMessage(env, env.TASKS_CHANNEL_ID, {
+      content: `📋 **Task #${id}** for <@${o.user}> from <@${assignerId}>\n> ${o.description}\nDue ${ts(deadline, 'F')} (${ts(deadline, 'R')})\n_Put \`task-${id}\` in your PR title or branch to link it._`,
+    });
+  } catch (e) {
+    return reply(`Task #${id} saved, but posting to the tasks channel failed: ${(e as Error).message}`, true);
+  }
+  return reply(`Task #${id} assigned to <@${o.user}>.`, true);
+}
+
+async function submit(env: Env, userId: string, o: Record<string, any>) {
+  const task = await getTask(env, o.task_id);
+  const err = submitError(task, userId);
+  if (err) return reply(err, true);
+  await submitTask(env, task!, o.note, `<@${userId}>`);
+  return reply(`Task #${task!.id} submitted for review.`, true);
+}
+
+async function review(env: Env, i: any, leadId: string, id: number, note: string | null) {
+  const task = await getTask(env, id);
+  const err = reviewError(task);
+  if (err) return reply(err, true);
+  const status = note === null ? 'approved' : 'changes_requested';
+  // Guard on status so two leads clicking at once can't both win.
+  const res = await env.DB.prepare(
+    "UPDATE tasks SET status = ?, reviewer_id = ?, review_note = ?, reviewed_at = ? WHERE id = ? AND status = 'submitted'",
+  ).bind(status, leadId, note, now(), id).run();
+  if (!res.meta.changes) return reply('Someone already reviewed this task.', true);
+
+  const line = note === null ? `✅ Approved by <@${leadId}>` : `🔁 Changes requested by <@${leadId}>: ${note}`;
+  await postMessage(env, i.channel_id, {
+    content: note === null
+      ? `✅ <@${task!.assignee_id}> Task #${id} was approved by <@${leadId}>.`
+      : `🔁 <@${task!.assignee_id}> Task #${id} needs changes:\n> ${note}\nFix it and /submit again.`,
+  });
+  // Update the review message in place and drop its buttons.
+  return json({
+    type: 7,
+    data: { content: clip(`${i.message.content}\n${line}`), components: [], allowed_mentions: { parse: [] } },
+  });
+}
+
+// ---------- status / report / linking ----------
+
+async function status(env: Env, user?: string) {
+  const f = user ? ' AND user_id = ?' : '';
+  const shifts = await env.DB.prepare(`SELECT * FROM shifts WHERE end_at IS NULL${f} ORDER BY start_at`)
+    .bind(...(user ? [user] : [])).all<Shift>();
+  const tasks = await env.DB.prepare(
+    `SELECT * FROM tasks WHERE status != 'approved'${user ? ' AND assignee_id = ?' : ''} ORDER BY deadline LIMIT 25`,
+  ).bind(...(user ? [user] : [])).all<Task>();
+
+  const t = now();
+  const shiftLines = shifts.results.map((s) =>
+    `• <@${s.user_id}> since ${ts(s.start_at, 't')} (${fmtMinutes(workedMinutes(s.start_at, t, s.break_minutes, s.break_start))} worked)${s.break_start ? ' ☕ on break' : ''}`);
+  const taskLines = tasks.results.map((k) => {
+    const late = k.status !== 'submitted' && k.deadline < t ? ' ⚠️ **overdue**' : '';
+    const pr = k.pr_url ? ` [PR](<${k.pr_url}>)` : '';
+    return `• #${k.id} \`${k.status}\` <@${k.assignee_id}> — ${clip(k.description, 80)} — due ${ts(k.deadline, 'R')}${late}${pr}`;
+  });
+  return reply(
+    `**On shift**\n${shiftLines.join('\n') || '_nobody_'}\n\n**Pending tasks**\n${taskLines.join('\n') || '_none_'}`,
+  );
+}
+
+async function report(env: Env, days: number) {
+  const since = new Date(Date.now() - days * 86400000).toISOString();
+  const hours = await env.DB.prepare(
+    'SELECT user_id, SUM(minutes) AS m, COUNT(*) AS n, SUM(auto_closed) AS a FROM shifts WHERE end_at IS NOT NULL AND start_at >= ? GROUP BY user_id ORDER BY m DESC',
+  ).bind(since).all<{ user_id: string; m: number; n: number; a: number }>();
+  const done = await env.DB.prepare(
+    "SELECT assignee_id, COUNT(*) AS n FROM tasks WHERE status = 'approved' AND reviewed_at >= ? GROUP BY assignee_id",
+  ).bind(since).all<{ assignee_id: string; n: number }>();
+  const approved = new Map(done.results.map((r) => [r.assignee_id, r.n]));
+  const users = new Set([...hours.results.map((r) => r.user_id), ...approved.keys()]);
+  const byUser = new Map(hours.results.map((r) => [r.user_id, r]));
+  const lines = [...users].map((u) => {
+    const h = byUser.get(u);
+    const auto = h?.a ? ` (${h.a} auto-closed)` : '';
+    return `• <@${u}> — **${fmtMinutes(h?.m ?? 0)}** over ${h?.n ?? 0} shift(s)${auto}, ${approved.get(u) ?? 0} task(s) approved`;
+  });
+  return reply(`**Report — last ${days} day(s)**\n${lines.join('\n') || '_no activity_'}`);
+}
+
+async function linkGithub(env: Env, userId: string, username: string) {
+  if (!/^[A-Za-z0-9-]{1,39}$/.test(username)) return reply("That doesn't look like a GitHub username.", true);
+  try {
+    await env.DB.prepare(
+      'INSERT INTO github_users (discord_id, github_login) VALUES (?, ?) ON CONFLICT(discord_id) DO UPDATE SET github_login = excluded.github_login',
+    ).bind(userId, username).run();
+  } catch (e) {
+    if (String(e).includes('UNIQUE')) return reply(`\`${username}\` is already linked to someone else.`, true);
+    throw e;
+  }
+  return reply(`Linked you to GitHub \`${username}\`. You'll be pinged for your CI failures and change requests.`, true);
+}

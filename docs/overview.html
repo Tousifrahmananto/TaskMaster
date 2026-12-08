@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The task master</title>
+<meta name="claude:search" content="An overview of a Discord bot for a dev team that tracks work shifts, assigns and reviews tasks, and posts GitHub pushes, pull requests and CI failures into the team's channels. The workflows are drawn as a transit map with shift, task and code lines meeting at the review step. It lists every command, the automatic jobs, how it runs on free Cloudflare hosting, and what data it keeps.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a product overview shown to colleagues before adopting a tool
+   IDEA a transit authority network map: shift, task and code lines meeting at "Submit"
+   PICTURE the network map on a deep green field, stations as the bot's steps
+   COLOUR deep green #00463c field, white, lime #d4f07a shift, coral #ff6f59 task, sky #8fd3ff code
+   TYPE Inter Tight 700 + Inter
+   LAYOUT title across the top of the green band, map full width beneath; below, white bands for flows, commands, automation, hosting, data, rollout */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0c1714);--ink:light-dark(#121a18,#e8efec);--mute:light-dark(#4f5d59,#9fb0ab);--rule:light-dark(#dfe6e3,#24332f);--panel:light-dark(#f3f7f5,#13211d);--green:#00463c;--lime:#d4f07a;--coral:#ff6f59;--sky:#8fd3ff;--accent:light-dark(#00664f,#7fd6b4)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,system-ui,sans-serif;letter-spacing:-.02em;line-height:1.08;margin:0}
+h1{font-size:clamp(34px,5vw,52px);text-wrap:balance}
+h2{font-size:clamp(24px,3vw,32px);margin-bottom:8px;text-wrap:balance}
+h3{font-size:19px;margin-bottom:6px}
+p{margin:0 0 12px;max-width:68ch}
+a{color:var(--accent)}
+code{font:14px/1.4 ui-monospace,Consolas,monospace;background:var(--panel);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+.band{padding-block:clamp(28px,4vw,56px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.hero{background:var(--green);color:#fff}
+.hero .lede{font-size:18px;color:#d7ebe4;max-width:60ch;margin-top:14px}
+.hero a{color:var(--lime)}
+.keys{display:flex;flex-wrap:wrap;gap:10px 22px;margin:22px 0 6px;font-size:15px;color:#e6f5ee}
+.keys span{display:inline-flex;align-items:center;gap:8px}
+.keys i{width:26px;height:6px;border-radius:3px;display:inline-block}
+.map{overflow-x:auto;margin-top:8px}
+.map svg{display:block;width:100%;min-width:780px;height:auto}
+.map text{font:500 14px Inter,system-ui,sans-serif;fill:#fff}
+.map .sm{font-size:12.5px;fill:#bfe0d4}
+.nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--rule)}
+.nav .scroll{display:flex;gap:4px;overflow-x:auto;max-width:1240px;margin:0 auto;padding:6px max(5vw,16px)}
+.nav a{flex:none;padding:10px 12px;color:var(--ink);text-decoration:none;font-weight:500;font-size:15px;border-radius:6px}
+.nav a:hover,.nav a:focus-visible{background:var(--panel);outline:none}
+.sub{color:var(--mute);margin-bottom:24px}
+.flows{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+.flow{border-top:6px solid;padding-top:14px}
+.flow ol{margin:0;padding-left:20px}
+.flow li{margin-bottom:8px}
+.msg{background:var(--panel);border-radius:8px;padding:10px 12px;margin-top:14px;font-size:14.5px}
+.msg b{display:block;font-size:13px;color:var(--mute);font-weight:600;margin-bottom:2px}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{text-align:left;font-weight:600;color:var(--mute);font-size:13.5px;border-bottom:2px solid var(--ink);padding:8px 10px}
+td{border-bottom:1px solid var(--rule);padding:10px;vertical-align:top}
+td:first-child{white-space:nowrap}
+.who{display:inline-block;font-size:13px;padding:1px 8px;border-radius:10px;background:var(--panel);white-space:nowrap}
+.who.lead{background:color-mix(in srgb,var(--coral) 22%,transparent)}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 40px}
+.auto{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.card{background:var(--panel);border-radius:10px;padding:16px 18px}
+.card h3{display:flex;align-items:center;gap:10px}
+.card h3 i{width:12px;height:12px;border-radius:50%;flex:none}
+.arch svg{display:block;width:100%;max-width:640px;height:auto;color:var(--ink)}
+.arch text{font:500 13px Inter,system-ui,sans-serif;fill:currentColor}
+.arch .lbl{font-size:12px;fill:var(--mute)}
+figure{margin:0}
+figcaption{color:var(--mute);font-size:14px;margin-top:8px}
+.limits td:nth-child(2),.limits td:nth-child(3){text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.limits th:nth-child(2),.limits th:nth-child(3){text-align:right}
+.check{list-style:none;padding:0;margin:0}
+.check li{display:flex;gap:12px;padding:10px 0;border-bottom:1px solid var(--rule)}
+.check .st{flex:none;width:72px;font-size:13px;font-weight:600;padding-top:2px}
+.st.done{color:var(--accent)}
+.st.todo{color:var(--coral)}
+footer{color:var(--mute);font-size:14px}
+@media(max-width:900px){.flows{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:700px){.grid2,.auto{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:14px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0;text-align:right}.stack td::before{content:attr(data-l);color:var(--mute);font-size:13px;text-align:left;flex:none}td:first-child{white-space:normal}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band hero">
+  <div class="wrap">
+    <h1>The task master</h1>
+    <p class="lede">A Discord bot for our dev team. It tracks who is on shift, sends tasks from leads to developers and back for review, and brings GitHub pushes, pull requests and CI failures into Discord, so the day's work is visible in one place.</p>
+    <div class="keys">
+      <span><i style="background:var(--lime)"></i>Shift line: clocking in and out</span>
+      <span><i style="background:var(--coral)"></i>Task line: assign, submit, review</span>
+      <span><i style="background:var(--sky)"></i>Code line: GitHub activity</span>
+    </div>
+    <figure class="map">
+      <svg viewBox="0 0 1100 470" role="img" aria-label="Network map: the shift line runs login, break, resume, logoff, with auto-close at 9pm. The task line runs assign, reminder, submit, lead review, approved, with a changes-requested loop back to submit. The code line runs push, CI check, PR opened, PR merged, and joins the task line at submit.">
+        <defs>
+          <g id="st"><circle r="9" fill="#fff" stroke-width="5"/></g>
+        </defs>
+        <!-- shift line -->
+        <path d="M80 90H720" stroke="var(--lime)" stroke-width="10" stroke-linecap="round" fill="none"/>
+        <path d="M720 90H940" stroke="var(--lime)" stroke-width="6" stroke-dasharray="4 10" stroke-linecap="round" fill="none"/>
+        <use href="#st" x="80" y="90" stroke="var(--lime)"/><use href="#st" x="300" y="90" stroke="var(--lime)"/><use href="#st" x="520" y="90" stroke="var(--lime)"/><use href="#st" x="720" y="90" stroke="var(--lime)"/>
+        <circle cx="940" cy="90" r="9" fill="var(--green)" stroke="var(--lime)" stroke-width="4"/>
+        <text x="80" y="62" text-anchor="middle">/login</text>
+        <text x="300" y="62" text-anchor="middle">/break</text>
+        <text x="520" y="62" text-anchor="middle">/resume</text>
+        <text x="720" y="62" text-anchor="middle">/logoff</text>
+        <text x="80" y="124" text-anchor="middle" class="sm">shift starts</text>
+        <text x="720" y="124" text-anchor="middle" class="sm">hours saved</text>
+        <text x="940" y="62" text-anchor="middle">Forgot to log off?</text>
+        <text x="940" y="124" text-anchor="middle" class="sm">auto-closed at 9 pm</text>
+
+        <!-- task line, with changes loop -->
+        <path d="M80 240H940" stroke="var(--coral)" stroke-width="10" stroke-linecap="round" fill="none"/>
+        <path d="M720 240V310Q720 330 700 330H565Q545 330 545 310V252" stroke="var(--coral)" stroke-width="7" fill="none"/>
+        <polygon points="545,250 537,266 553,266" fill="var(--coral)"/>
+        <use href="#st" x="80" y="240" stroke="var(--coral)"/><use href="#st" x="300" y="240" stroke="var(--coral)"/><use href="#st" x="720" y="240" stroke="var(--coral)"/><use href="#st" x="940" y="240" stroke="var(--coral)"/>
+        <circle cx="630" cy="330" r="8" fill="#fff" stroke="var(--coral)" stroke-width="4"/>
+        <text x="80" y="212" text-anchor="middle">/assign</text>
+        <text x="80" y="274" text-anchor="middle" class="sm">lead picks dev + deadline</text>
+        <text x="300" y="212" text-anchor="middle">Reminder</text>
+        <text x="300" y="274" text-anchor="middle" class="sm">24 h before + overdue</text>
+        <text x="720" y="212" text-anchor="middle">Lead review</text>
+        <text x="940" y="212" text-anchor="middle">Approved</text>
+        <text x="940" y="274" text-anchor="middle" class="sm">dev is pinged</text>
+        <text x="630" y="358" text-anchor="middle" class="sm">Request changes → fix → submit again</text>
+
+        <!-- code line, joining Submit from below -->
+        <path d="M80 420H480Q500 420 500 400V252" stroke="var(--sky)" stroke-width="10" stroke-linecap="round" fill="none"/>
+        <use href="#st" x="80" y="420" stroke="var(--sky)"/><use href="#st" x="200" y="420" stroke="var(--sky)"/><use href="#st" x="320" y="420" stroke="var(--sky)"/><use href="#st" x="440" y="420" stroke="var(--sky)"/>
+        <text x="80" y="454" text-anchor="middle">Push</text>
+        <text x="200" y="454" text-anchor="middle">CI fails</text>
+        <text x="320" y="454" text-anchor="middle">PR "task-12"</text>
+        <text x="440" y="454" text-anchor="middle">PR merged</text>
+        <text x="80" y="398" text-anchor="middle" class="sm">→ #dev-feed</text>
+        <text x="200" y="398" text-anchor="middle" class="sm">pusher pinged</text>
+        <text x="320" y="398" text-anchor="middle" class="sm">linked to task 12</text>
+
+        <!-- interchange: Submit -->
+        <rect x="478" y="222" width="90" height="36" rx="18" fill="#fff" stroke="var(--green)" stroke-width="3"/>
+        <text x="523" y="246" text-anchor="middle" style="fill:var(--green);font-weight:600">/submit</text>
+        <text x="523" y="206" text-anchor="middle" class="sm">by dev, or auto on merge</text>
+      </svg>
+    </figure>
+  </div>
+</header>
+
+<nav class="nav" aria-label="Sections"><div class="scroll">
+  <a href="#flows">Workflows</a><a href="#commands">Commands</a><a href="#automatic">Automatic jobs</a><a href="#hosting">How it runs</a><a href="#data">Data &amp; privacy</a><a href="#rollout">Rollout</a>
+</div></nav>
+
+<main>
+<section class="band" id="flows"><div class="wrap">
+  <h2>Three workflows, one place to see them</h2>
+  <p class="sub">Each line on the map is one of these. They meet at <b>Submit</b>: a task can be handed in by hand, or by merging its pull request.</p>
+  <div class="flows">
+    <div class="flow" style="border-color:var(--lime)">
+      <h3>Shifts</h3>
+      <ol>
+        <li>At the start of a shift (2–9 pm), the developer types <code>/login</code>.</li>
+        <li><code>/break</code> and <code>/resume</code> pause the clock. Break time isn't counted.</li>
+        <li><code>/logoff</code> saves the shift and shows the hours worked.</li>
+        <li>If someone forgets, the shift closes itself at 10 pm and counts up to 9 pm. They get a ping about it.</li>
+      </ol>
+      <div class="msg"><b>Bot reply</b>🔴 @Rafi ended their shift: 2:02 PM → 9:01 PM, worked <b style="display:inline;color:inherit">6h 29m</b> (30m break).</div>
+    </div>
+    <div class="flow" style="border-color:var(--coral)">
+      <h3>Tasks and review</h3>
+      <ol>
+        <li>A lead runs <code>/assign</code> with a developer, a description and a deadline. The bot posts it in #tasks and pings the developer.</li>
+        <li>The developer finishes and runs <code>/submit</code> with a note or link.</li>
+        <li>The lead gets a message with <b>Approve</b> and <b>Request changes</b> buttons.</li>
+        <li>Request changes asks for a note, reopens the task and pings the developer. Approve closes it.</li>
+      </ol>
+      <div class="msg"><b>In #tasks</b>📬 @Lead Task #12 submitted by @Rafi: "Login page validation". Note: done, see PR #48.<br>[ Approve ] [ Request changes ]</div>
+    </div>
+    <div class="flow" style="border-color:var(--sky)">
+      <h3>Code activity</h3>
+      <ol>
+        <li>Every push, PR opened/merged/closed and review approval shows up in #dev-feed, for every tracked repo.</li>
+        <li>A failed GitHub Actions run is posted there, and the person who pushed is pinged.</li>
+        <li>A PR with <code>task-12</code> in its title or branch is linked to task 12. Merging it sends the task for review.</li>
+        <li><code>/git commits</code>, <code>/git pr</code> and <code>/git prs</code> look things up on demand.</li>
+      </ol>
+      <div class="msg"><b>In #dev-feed</b>❌ CI failed: tests on <code>feature/task-12-login</code> in org/web (by rafi-dev): fix form errors</div>
+    </div>
+  </div>
+  <p class="sub" style="margin:16px 0 0;font-size:14px">The names and messages above are examples.</p>
+</div></section>
+
+<section class="band" id="commands" style="background:var(--panel)"><div class="wrap">
+  <h2>Every command</h2>
+  <p class="sub">Anyone can use most commands. Commands marked lead need the team lead role.</p>
+  <table class="stack">
+    <thead><tr><th>Command</th><th>Who</th><th>What it does</th></tr></thead>
+    <tbody>
+      <tr><td><code>/login</code> · <code>/logoff</code></td><td><span class="who">anyone</span></td><td>Start and end a shift. Logging off shows the hours worked.</td></tr>
+      <tr><td><code>/break</code> · <code>/resume</code></td><td><span class="who">anyone</span></td><td>Pause and restart the shift clock.</td></tr>
+      <tr><td><code>/assign user description deadline</code></td><td><span class="who lead">lead</span></td><td>Create a task (deadline as <code>2026-12-31 17:00</code>, Dhaka time). Posts in #tasks and pings the developer.</td></tr>
+      <tr><td><code>/submit task_id note</code></td><td><span class="who">assignee</span></td><td>Hand in your own task with a note or link. Opens the lead's review.</td></tr>
+      <tr><td>Approve / Request changes</td><td><span class="who lead">lead</span></td><td>Buttons on the review message. Only one lead's click counts.</td></tr>
+      <tr><td><code>/status [user]</code></td><td><span class="who">anyone</span></td><td>Who's on shift right now (and on break), plus pending and overdue tasks.</td></tr>
+      <tr><td><code>/report [days]</code></td><td><span class="who lead">lead</span></td><td>Hours per person over the last 7 days (or any number up to 90), with shifts, auto-closes and approved tasks.</td></tr>
+      <tr><td><code>/git commits [repo] [branch] [count]</code></td><td><span class="who">anyone</span></td><td>Latest commits on a branch.</td></tr>
+      <tr><td><code>/git pr number [repo]</code></td><td><span class="who">anyone</span></td><td>One PR: state, author, branches, size, and who approved or asked for changes.</td></tr>
+      <tr><td><code>/git prs [repo]</code></td><td><span class="who">anyone</span></td><td>Open PRs across all tracked repos.</td></tr>
+      <tr><td><code>/linkgithub username</code></td><td><span class="who">anyone</span></td><td>Connect your GitHub name so CI failures and change requests ping you.</td></tr>
+    </tbody>
+  </table>
+</div></section>
+
+<section class="band" id="automatic"><div class="wrap">
+  <h2>What happens on its own</h2>
+  <p class="sub">The bot checks every 15 minutes. GitHub events arrive the moment they happen.</p>
+  <div class="auto">
+    <div class="card"><h3><i style="background:var(--coral)"></i>Deadline reminders</h3><p>A ping 24 hours before a task is due, then another when it's overdue, copying the lead. Submitted tasks are skipped.</p></div>
+    <div class="card"><h3><i style="background:var(--lime);outline:1px solid var(--rule)"></i>Forgotten shifts</h3><p>Still on shift an hour after 9 pm? The shift is closed and counted up to 9 pm, and shows as auto-closed in reports.</p></div>
+    <div class="card"><h3><i style="background:var(--sky)"></i>GitHub feed</h3><p>Pushes (up to 10 commits listed), PRs opened, ready, merged or closed, review approvals and change requests, and failed CI runs.</p></div>
+    <div class="card"><h3><i style="background:var(--green)"></i>PR ↔ task links</h3><p>"task-12" in a PR title or branch attaches the PR to task 12, which shows in <code>/status</code>. Merging it sends the task to review. A lead still has to approve.</p></div>
+  </div>
+</div></section>
+
+<section class="band" id="hosting" style="background:var(--panel)"><div class="wrap grid2">
+  <div class="arch">
+    <h2>How it runs, for free</h2>
+    <p>The bot is one small program on Cloudflare Workers with a Cloudflare D1 database. Discord and GitHub send events to it, and it posts replies back. No server to keep running, and nothing to pay at our size.</p>
+    <figure>
+      <svg viewBox="0 0 600 260" role="img" aria-label="Discord commands and GitHub webhooks go to the Cloudflare Worker, which reads and writes the D1 database and posts messages back to Discord. A timer runs the Worker every 15 minutes.">
+        <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+        <rect x="10" y="30" width="140" height="56" rx="8" fill="none" stroke="currentColor" stroke-width="1.5"/><text x="80" y="63" text-anchor="middle">Discord server</text>
+        <rect x="10" y="170" width="140" height="56" rx="8" fill="none" stroke="currentColor" stroke-width="1.5"/><text x="80" y="203" text-anchor="middle">GitHub repos</text>
+        <rect x="230" y="95" width="150" height="70" rx="8" fill="var(--green)"/><text x="305" y="126" text-anchor="middle" style="fill:#fff">Cloudflare</text><text x="305" y="145" text-anchor="middle" style="fill:#fff">Worker</text>
+        <rect x="460" y="100" width="130" height="60" rx="30" fill="none" stroke="currentColor" stroke-width="1.5"/><text x="525" y="135" text-anchor="middle">D1 database</text>
+        <rect x="240" y="10" width="130" height="36" rx="6" fill="none" stroke="currentColor" stroke-dasharray="4 4"/><text x="305" y="33" text-anchor="middle">every 15 min</text>
+        <path d="M150 52L228 108" stroke="currentColor" stroke-width="1.5" marker-end="url(#ar)" fill="none"/>
+        <path d="M232 128L152 74" stroke="var(--coral)" stroke-width="1.5" marker-end="url(#ar)" fill="none"/>
+        <path d="M150 198L228 150" stroke="currentColor" stroke-width="1.5" marker-end="url(#ar)" fill="none"/>
+        <path d="M380 130H458" stroke="currentColor" stroke-width="1.5" marker-end="url(#ar)" marker-start="url(#ar)" fill="none"/>
+        <path d="M305 46V93" stroke="currentColor" stroke-width="1.5" marker-end="url(#ar)" fill="none"/>
+        <text x="160" y="44" class="lbl">commands, clicks</text>
+        <text x="150" y="118" class="lbl" style="fill:var(--coral)">replies, pings</text>
+        <text x="170" y="226" class="lbl">webhooks</text>
+        <text x="390" y="120" class="lbl">reads/writes</text>
+      </svg>
+      <figcaption>Every request from Discord and GitHub is signature-checked before the bot acts on it.</figcaption>
+    </figure>
+  </div>
+  <div>
+    <h3 style="margin-top:6px">Free-tier room to spare</h3>
+    <p class="sub" style="margin-bottom:12px">Our use is an estimate for a team of about 10.</p>
+    <table class="limits">
+      <thead><tr><th>Resource</th><th>Free limit</th><th>Our use, about</th></tr></thead>
+      <tbody>
+        <tr><td>Worker requests</td><td>100,000 / day</td><td>&lt; 1,000 / day</td></tr>
+        <tr><td>Database reads</td><td>5 million / day</td><td>&lt; 20,000 / day</td></tr>
+        <tr><td>Database storage</td><td>5 GB</td><td>&lt; 10 MB / year</td></tr>
+        <tr><td>Scheduled checks</td><td>included</td><td>96 / day</td></tr>
+      </tbody>
+    </table>
+    <p style="margin-top:14px">Cloudflare keeps 30 days of database restore points. The code is a small TypeScript project with unit tests.</p>
+  </div>
+</div></section>
+
+<section class="band" id="data"><div class="wrap grid2">
+  <div>
+    <h2>What it keeps, and what it doesn't</h2>
+    <p>It saves only what the features need: Discord user IDs (not names or messages), shift times and breaks, tasks with their notes and reviews, linked PR links, and GitHub usernames people choose to link.</p>
+    <p>It doesn't read chat, share data or show ads. Everything sits in our own Cloudflare account.</p>
+  </div>
+  <div class="card" style="align-self:start">
+    <h3>Published policies</h3>
+    <p style="margin-bottom:6px"><a href="https://sdo-shift-tracker.sdo-shift-tracker.workers.dev/privacy">Privacy Policy</a></p>
+    <p style="margin:0"><a href="https://sdo-shift-tracker.sdo-shift-tracker.workers.dev/terms">Terms of Service</a></p>
+  </div>
+</div></section>
+
+<section class="band" id="rollout" style="background:var(--panel)"><div class="wrap">
+  <h2>Where it stands, and what's left to roll it out</h2>
+  <p class="sub">The bot is live and in testing on a test server. Moving it to the team server takes the items marked "to do".</p>
+  <ul class="check">
+    <li><span class="st done">Done</span><span>Bot running on Cloudflare, with its database, the 15-minute timer, and the privacy and terms pages.</span></li>
+    <li><span class="st done">Done</span><span>Discord app connected, and all 10 commands registered on the test server.</span></li>
+    <li><span class="st todo">To do</span><span>Pick the team lead role. Its ID unlocks <code>/assign</code>, <code>/report</code> and the review buttons.</span></li>
+    <li><span class="st todo">To do</span><span>List the GitHub repos to track, and add a read-only GitHub token.</span></li>
+    <li><span class="st todo">To do</span><span>Add the webhook to each repo (or once for the whole GitHub org): pushes, PRs, reviews and workflow runs.</span></li>
+    <li><span class="st todo">To do</span><span>Invite the bot to the team server, set its #tasks and #dev-feed channels, and register the commands there.</span></li>
+  </ul>
+</div></section>
+</main>
+
+<footer class="band"><div class="wrap">The task master · runs on Cloudflare Workers + D1 · shift hours are 2 pm to 9 pm, Dhaka time (UTC+6)</div></footer>
+</body>
+</html>

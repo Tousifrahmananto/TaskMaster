@@ -1,0 +1,23 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "docs/overview.html"
+        ],
+        "createdAt": "2026-12-08T08:17:33.531Z",
+        "reason": "Claude: flagged lines are full-width section bands with clamp(28px,4vw,56px) block and max(5vw,16px) inline padding; text is not near any edge"
+      },
+      {
+        "rule": "overused-font",
+        "value": "inter",
+        "createdAt": "2026-12-08T08:17:33.743Z",
+        "reason": "Claude: Inter Tight + Inter chosen deliberately from the artifacts design guide's 'transit authority' card for a work overview page"
+      }
+    ]
+  }
+}

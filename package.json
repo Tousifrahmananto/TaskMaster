@@ -1,0 +1,20 @@
+{
+  "name": "sdo-shift-tracker",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "register": "node scripts/register.mjs",
+    "db:local": "wrangler d1 execute sdo-shift-tracker --local --file schema.sql",
+    "db:remote": "wrangler d1 execute sdo-shift-tracker --remote --file schema.sql"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261207.1",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.171.1"
+  }
+}
