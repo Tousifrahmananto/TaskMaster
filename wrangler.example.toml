@@ -1,0 +1,35 @@
+# Copy this file to wrangler.toml and fill in the values marked REPLACE_ME.
+# wrangler.toml is git-ignored, so your own IDs stay on your machine.
+name = "sdo-shift-tracker"
+main = "src/index.ts"
+compatibility_date = "2025-06-01"
+
+workers_dev = true
+preview_urls = false
+# Optional: serve the bot on your own domain (must be on Cloudflare). Keep workers_dev = true
+# until Discord points at the new domain, or the workers.dev address stops answering.
+# routes = [{ pattern = "bot.example.com", custom_domain = true }]
+
+[triggers]
+# Deadline reminders + auto-closing forgotten shifts
+crons = ["*/15 * * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "sdo-shift-tracker"
+database_id = "REPLACE_ME"   # printed by: npx wrangler d1 create sdo-shift-tracker
+
+[vars]
+DISCORD_APP_ID = "REPLACE_ME"       # Developer Portal → General Information → Application ID
+DISCORD_PUBLIC_KEY = "REPLACE_ME"   # Developer Portal → General Information → Public Key
+# Optional: a server ID whose old per-server command copies `npm run register` should clear
+# GUILD_ID = ""
+# Defaults for servers that don't set their own in /setup
+TZ_OFFSET = "+06:00"
+SHIFT_END = "21:00"
+AUTO_CLOSE_GRACE_MIN = "60"
+
+# Secrets (npx wrangler secret put NAME), never stored in this file:
+# DISCORD_BOT_TOKEN  (required)
+# ENCRYPTION_KEY     (any long random string; lets servers save their own GitHub token)
+# GITHUB_TOKEN       (optional default token for servers without their own)

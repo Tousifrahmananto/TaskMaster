@@ -31,7 +31,7 @@ Any number of Discord servers can use the bot. Each server has its own settings,
 2. [Set up your server](#2-set-up-your-server)
 3. [Connect GitHub (optional)](#3-connect-github-optional)
 4. [Daily use](#4-daily-use)
-5. [Host your own copy](#5-host-your-own-copy)
+5. [Host your own copy](#5-host-your-own-copy) (or [let an AI agent do it](#let-an-ai-coding-agent-do-it))
 6. [Updating](#6-updating)
 7. [Troubleshooting](#7-troubleshooting)
 8. [How it works](#8-how-it-works)
@@ -148,6 +148,76 @@ Put `task-12` in a PR title or branch name (`feature/task-12-login`) to link the
 
 This runs the bot on **your own** Cloudflare account under **your own** Discord app. Everything fits in Cloudflare's free plan.
 
+### Let an AI coding agent do it
+
+If you use a coding agent that can run terminal commands (Claude Code, Cursor, Codex, Copilot agent mode and so on), copy the prompt below and paste it in. The agent does the terminal work. It pauses when you need to click something in a browser, and when you need to type the bot token into your own terminal. The token never passes through the chat.
+
+<details>
+<summary><b>Copy this prompt</b></summary>
+
+````text
+Set up and deploy my own copy of "The task master" Discord bot from
+https://github.com/Tousifrahmananto/TaskMaster on my Cloudflare account,
+following the "Host your own copy" section of its README.
+
+Rules:
+- Never ask me to paste the Discord bot token, GitHub tokens or any other
+  secret into this chat. When a secret is needed, give me the exact command
+  and let me run it in my own terminal.
+- Never commit secrets. The only file you create is wrangler.toml, which is
+  git-ignored. Don't change any other file.
+- If a step fails, check the README's Troubleshooting table, then tell me
+  what failed and what you think the fix is before trying anything risky.
+- Use PowerShell commands on Windows and bash on macOS/Linux.
+
+Steps:
+1. Check that Node.js 20+ and git are installed. Clone the repo, cd into it,
+   and run `npm install`.
+2. Run `npx wrangler whoami`. If I'm not logged in, run `npx wrangler login`
+   and wait while I click Allow in the browser.
+3. Ask me for my Discord app's Application ID and Public Key, from the
+   Developer Portal → my app → General Information. These are public, so
+   they're fine to share in chat. If I don't have an app yet, walk me through
+   README step 2: create the app, reset the bot token and keep it private,
+   turn "Requires OAuth2 Code Grant" OFF, and turn "Public Bot" ON.
+4. Run `npx wrangler d1 create sdo-shift-tracker` and read the database_id
+   it prints.
+5. Copy wrangler.example.toml to wrangler.toml (it's git-ignored) and fill in:
+   - database_id: the new ID
+   - DISCORD_APP_ID and DISCORD_PUBLIC_KEY: my values
+   - only if I want my own domain that's already on Cloudflare: uncomment
+     the `routes` line, set its pattern to that hostname, and keep
+     `workers_dev = true`
+   Keep the database name `sdo-shift-tracker`.
+6. Run `npm test`, then `npm run db:remote` to create the tables.
+7. Tell me to run these myself, and wait until I say they're done:
+     npx wrangler secret put DISCORD_BOT_TOKEN   (I paste my bot token)
+   and, to set a random encryption key without anyone seeing it:
+     Windows: [guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N') | npx wrangler secret put ENCRYPTION_KEY
+     macOS/Linux: openssl rand -hex 32 | npx wrangler secret put ENCRYPTION_KEY
+   Then run `npx wrangler secret list` to confirm both names exist.
+8. Run `npm run deploy` and note my address (workers.dev or my domain).
+   Wait up to 3 minutes for it to come online, then check:
+   - GET  <address>/              returns "SDO Shift Tracker is running."
+   - POST <address>/interactions  with an empty body returns 401
+   - GET  <address>/invite        redirects (302) to discord.com
+9. Tell me to paste these into Developer Portal → General Information and
+   click Save Changes:
+     Interactions Endpoint URL: <address>/interactions
+     Terms of Service URL:      <address>/terms
+     Privacy Policy URL:        <address>/privacy
+   If saving the endpoint fails, re-check DISCORD_PUBLIC_KEY.
+10. Tell me to run `npm run register` in my own terminal and paste the bot
+    token when it asks. It should print "Registered 11 commands for every server."
+11. Finish by giving me:
+    - my invite link: <address>/invite
+    - the next step: in my server, run /setup and pick tasks_channel,
+      feed_channel and lead_role (README section 2)
+    - a one-line summary of everything you changed
+````
+
+</details>
+
 ### What you need
 - A [Cloudflare](https://dash.cloudflare.com/sign-up) account (free)
 - A [Discord](https://discord.com) account and a server where you have **Manage Server**
@@ -185,13 +255,16 @@ A browser window opens. Click **Allow**.
    npx wrangler d1 create sdo-shift-tracker
    ```
    Copy the `database_id` it prints.
-2. Open `wrangler.toml` and change:
+2. Make your own config from the template. `wrangler.toml` is git-ignored, so your IDs stay on your machine.
+   ```powershell
+   Copy-Item wrangler.example.toml wrangler.toml
+   ```
+   On macOS or Linux, use `cp wrangler.example.toml wrangler.toml` instead.
+3. Open `wrangler.toml` and replace each `REPLACE_ME`:
    - `database_id`: the ID you just copied
    - `DISCORD_APP_ID` and `DISCORD_PUBLIC_KEY`: from step 2
-   - **Delete** the `GUILD_ID` line. It belongs to the original author's server.
-   - **Delete** the `routes = [...]` line, or change it to your own domain (see step 9). It points at the author's domain.
    - Optionally, change the defaults `TZ_OFFSET`, `SHIFT_END` and `AUTO_CLOSE_GRACE_MIN`.
-3. Create the tables:
+4. Create the tables:
    ```powershell
    npm run db:remote
    ```
@@ -241,7 +314,7 @@ Paste the bot token when asked. You should see `Registered 11 commands for every
 Open `https://<your address>/invite` and add the bot to your server. Then follow [Set up your server](#2-set-up-your-server).
 
 ### Step 10 (optional): Use your own domain
-If your domain is on Cloudflare, set the `routes` line in `wrangler.toml`:
+If your domain is on Cloudflare, uncomment the `routes` line in `wrangler.toml` and set your hostname:
 ```toml
 workers_dev = true
 routes = [{ pattern = "bot.example.com", custom_domain = true }]
@@ -276,7 +349,7 @@ npm run deploy
 | "Integration requires code grant" when inviting | Turn **Requires OAuth2 Code Grant** off on the **Bot** page. |
 | `npm run register` says *Unknown Application* | `DISCORD_APP_ID` doesn't match the app the token belongs to. Use the Application ID from that app's **General Information** page. |
 | Commands don't show up | Run `npm run register`, then restart Discord (Ctrl+R). Global commands can take a few minutes. |
-| Every command shows twice | Old per-server copies still exist. Add `GUILD_ID = "<that server's ID>"` to `wrangler.toml` and run `npm run register` once; it clears them. |
+| Every command shows twice | Old per-server copies still exist. Uncomment `GUILD_ID` in `wrangler.toml`, set it to that server's ID, and run `npm run register` once; it clears them. |
 | "This server isn't set up yet" | An admin needs to run `/setup` with `tasks_channel` and `lead_role`. |
 | "Only team leads can do that" | Give the person the role chosen in `/setup lead_role`. |
 | Bot replies, but nothing appears in #tasks or #dev-feed | The bot can't see or post in that channel. Check the channel's permissions for the bot. |
@@ -313,6 +386,7 @@ src/
   pages.ts      privacy policy and terms pages
 scripts/register.mjs   registers the slash commands
 schema.sql             database tables
+wrangler.example.toml  config template → copy to wrangler.toml (git-ignored)
 test/logic.test.ts     unit tests
 ```
 
