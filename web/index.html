@@ -108,8 +108,9 @@ code{font:14px/1.4 ui-monospace,Consolas,monospace;background:var(--panel);paddi
 /* sections */
 .sub{color:var(--mute);margin-bottom:26px}
 .lines{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px}
-.card{background:var(--panel);border-radius:0 0 12px 12px;padding:20px 22px;border-top:6px solid;transition:transform .2s ease}
+.card{background:var(--panel);border-radius:12px;padding:20px 22px;transition:transform .2s ease}
 .card:hover{transform:translateY(-3px)}
+.card h3::before{content:"";display:block;width:40px;height:6px;border-radius:3px;background:var(--c);margin-bottom:12px}
 .card ul{margin:0;padding-left:18px}
 .card li{margin-bottom:6px}
 @media(max-width:900px){.lines{grid-template-columns:minmax(0,1fr)}}
@@ -242,7 +243,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center}
   <h2>Three lines, one place to see them</h2>
   <p class="sub">They meet at <b>Submit</b>: a task is handed in by the developer, or by merging the pull request that names it.</p>
   <div class="lines">
-    <div class="card" style="border-color:var(--lime)">
+    <div class="card" style="--c:var(--lime)">
       <h3>Shifts</h3>
       <ul>
         <li><code>/login</code> and <code>/logoff</code> record each shift and show the hours worked.</li>
@@ -250,7 +251,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center}
         <li>Forgotten shifts close themselves after the server's shift end, and the person is pinged.</li>
       </ul>
     </div>
-    <div class="card" style="border-color:var(--coral)">
+    <div class="card" style="--c:var(--coral)">
       <h3>Tasks and review</h3>
       <ul>
         <li>Leads <code>/assign</code> work with a deadline; the developer is pinged.</li>
@@ -258,7 +259,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center}
         <li>Reminders 24 hours before a deadline, and again when it's overdue.</li>
       </ul>
     </div>
-    <div class="card" style="border-color:var(--sky)">
+    <div class="card" style="--c:var(--sky)">
       <h3>Code</h3>
       <ul>
         <li>Pushes, PRs, reviews and failed CI runs go to your feed channel.</li>
