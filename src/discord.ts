@@ -1,18 +1,39 @@
 export interface Env {
   DB: D1Database;
-  TASKS_CHANNEL_ID: string;
-  DEV_FEED_CHANNEL_ID: string;
-  LEAD_ROLE_ID: string;
-  GITHUB_REPOS: string; // "org/a,org/b" — first is the default
+  // Defaults for servers that haven't set their own in /setup
   TZ_OFFSET: string;
   SHIFT_END: string; // "21:00" team time
   AUTO_CLOSE_GRACE_MIN: string;
   DISCORD_PUBLIC_KEY: string;
   DISCORD_APP_ID: string;
   DISCORD_BOT_TOKEN: string;
-  GITHUB_TOKEN: string;
-  GITHUB_WEBHOOK_SECRET: string;
+  GITHUB_TOKEN?: string; // default token for servers without their own
+  ENCRYPTION_KEY?: string; // encrypts GitHub tokens servers save with /setup
 }
+
+/** One Discord server's settings, from /setup. */
+export type Guild = {
+  guild_id: string;
+  tasks_channel_id: string | null;
+  feed_channel_id: string | null;
+  lead_role_id: string | null;
+  repos: string; // "org/a,org/b" — first is the default
+  tz_offset: string | null;
+  shift_end: string | null;
+  grace_min: number | null;
+  webhook_secret: string;
+  gh_token_enc: string | null;
+};
+
+export const getGuild = (env: Env, guildId: string) =>
+  env.DB.prepare('SELECT * FROM guilds WHERE guild_id = ?').bind(guildId).first<Guild>();
+
+/** A server's time settings, falling back to the bot-wide defaults. */
+export const settings = (env: Env, g: Partial<Pick<Guild, 'tz_offset' | 'shift_end' | 'grace_min'>> | null) => ({
+  tz: g?.tz_offset || env.TZ_OFFSET,
+  shiftEnd: g?.shift_end || env.SHIFT_END,
+  graceMin: g?.grace_min ?? Number(env.AUTO_CLOSE_GRACE_MIN || 60),
+});
 
 export type Task = {
   id: number;

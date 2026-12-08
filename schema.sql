@@ -1,5 +1,6 @@
 CREATE TABLE IF NOT EXISTS shifts (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
+  guild_id TEXT NOT NULL,
   user_id TEXT NOT NULL,
   start_at TEXT NOT NULL,   -- UTC ISO
   end_at TEXT,              -- NULL while on shift
@@ -8,11 +9,12 @@ CREATE TABLE IF NOT EXISTS shifts (
   break_minutes INTEGER NOT NULL DEFAULT 0,
   auto_closed INTEGER NOT NULL DEFAULT 0
 );
--- At most one open shift per user, even if /login races.
-CREATE UNIQUE INDEX IF NOT EXISTS one_open_shift ON shifts(user_id) WHERE end_at IS NULL;
+-- At most one open shift per user per server, even if /login races.
+CREATE UNIQUE INDEX IF NOT EXISTS one_open_shift ON shifts(guild_id, user_id) WHERE end_at IS NULL;
 
 CREATE TABLE IF NOT EXISTS tasks (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
+  guild_id TEXT NOT NULL,
   assignee_id TEXT NOT NULL,
   assigner_id TEXT NOT NULL,
   description TEXT NOT NULL,
@@ -33,4 +35,18 @@ CREATE TABLE IF NOT EXISTS tasks (
 CREATE TABLE IF NOT EXISTS github_users (
   discord_id TEXT PRIMARY KEY,
   github_login TEXT NOT NULL UNIQUE COLLATE NOCASE
+);
+
+-- One row per Discord server, written by /setup.
+CREATE TABLE IF NOT EXISTS guilds (
+  guild_id TEXT PRIMARY KEY,
+  tasks_channel_id TEXT,
+  feed_channel_id TEXT,
+  lead_role_id TEXT,
+  repos TEXT NOT NULL DEFAULT '',  -- "org/a,org/b"
+  tz_offset TEXT,                  -- NULL = bot default
+  shift_end TEXT,
+  grace_min INTEGER,
+  webhook_secret TEXT NOT NULL,
+  gh_token_enc TEXT                -- AES-GCM with ENCRYPTION_KEY
 );

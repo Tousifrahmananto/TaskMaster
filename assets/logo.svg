@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- The task master: three transit lines (shifts, tasks, code) bending into a check mark,
+       meeting at one interchange: the review. Kept inside the centre so Discord's circle crop is safe. -->
+  <rect width="1024" height="1024" fill="#00463c"/>
+  <g transform="translate(512 512) scale(1.22) translate(-524 -448)" fill="none" stroke-width="46" stroke-linecap="round" stroke-linejoin="round">
+    <polyline points="290,364 450,514 742,206" stroke="#8fd3ff"/>
+    <polyline points="290,452 450,602 742,294" stroke="#d4f07a"/>
+    <polyline points="290,540 450,690 742,382" stroke="#ff6f59"/>
+    <!-- interchange: a slim connector through the three bends -->
+    <line x1="450" y1="514" x2="450" y2="690" stroke="#00463c" stroke-width="26"/>
+    <line x1="450" y1="514" x2="450" y2="690" stroke="#ffffff" stroke-width="12"/>
+    <g fill="#ffffff" stroke="#00463c" stroke-width="9">
+      <circle cx="450" cy="514" r="19"/><circle cx="450" cy="602" r="19"/><circle cx="450" cy="690" r="19"/>
+      <!-- start stations -->
+      <circle cx="290" cy="364" r="19"/><circle cx="290" cy="452" r="19"/><circle cx="290" cy="540" r="19"/>
+    </g>
+  </g>
+</svg>

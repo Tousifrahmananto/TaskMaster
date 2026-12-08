@@ -14,16 +14,15 @@ database_id = "46599a84-e3d7-4167-a3cf-2e42a3db04b6"
 [vars]
 DISCORD_APP_ID = "1579766319941820501"
 DISCORD_PUBLIC_KEY = "0c07dc4975b36bef6ca7c8aff827fbd9d54de2e00b994b6f8313cd5bfd3c5f5a"
+# Only used by scripts/register.mjs to clear the old per-server copies of the commands
 GUILD_ID = "1325009640811135006"
-TASKS_CHANNEL_ID = "1579767915207729212"
-DEV_FEED_CHANNEL_ID = "1579767947809788025"
-LEAD_ROLE_ID = "558690900646297620"
-# Comma-separated; the first one is the default for /git
-GITHUB_REPOS = "owner/repo"
+# Defaults for servers that don't set their own in /setup
 TZ_OFFSET = "+06:00"
-# Shifts still open this long after SHIFT_END are closed, counted up to SHIFT_END
 SHIFT_END = "21:00"
 AUTO_CLOSE_GRACE_MIN = "60"
+# Channels, lead role and repos are per server now: each server's admin runs /setup.
 
 # Secrets (wrangler secret put NAME):
-# DISCORD_BOT_TOKEN, GITHUB_TOKEN, GITHUB_WEBHOOK_SECRET
+# DISCORD_BOT_TOKEN  (required)
+# ENCRYPTION_KEY     (any long random string; lets servers save their own GitHub token)
+# GITHUB_TOKEN       (optional default token for servers without their own)

@@ -9,7 +9,7 @@ const page = (title: string, body: string) => `<!DOCTYPE html>
 <body><h1>${title}</h1><p class="muted">The task master (Discord bot) · Last updated 8 December 2026</p>${body}</body></html>`;
 
 export const privacyHtml = page('Privacy Policy', `
-<p>The task master is a private bot for one team's Discord server. It records work shifts and tasks for that team. This page explains what it stores and why.</p>
+<p>The task master is a Discord bot that teams add to their servers to record work shifts and tasks. Each server's data is kept separate and is only shown inside that server. This page explains what it stores and why.</p>
 
 <h2>What we store</h2>
 <ul>
@@ -17,6 +17,7 @@ export const privacyHtml = page('Privacy Policy', `
   <li><strong>Shifts:</strong> start and end times, break time, and hours worked, from <code>/login</code>, <code>/logoff</code>, <code>/break</code> and <code>/resume</code>.</li>
   <li><strong>Tasks:</strong> the description, deadline, status, completion note, the lead's review note, and any linked GitHub pull request.</li>
   <li><strong>GitHub usernames</strong> that members link with <code>/linkgithub</code>.</li>
+  <li><strong>Server settings</strong> an admin picks with <code>/setup</code>: channels, lead role, repositories and time settings. A GitHub token saved there is stored encrypted and only used to read that server's repositories.</li>
 </ul>
 
 <h2>What we don't do</h2>
@@ -26,14 +27,14 @@ export const privacyHtml = page('Privacy Policy', `
 <p>Data is stored in a Cloudflare D1 database that belongs to the bot's operator. It is only used to run the bot's features for the team.</p>
 
 <h2>How long and deletion</h2>
-<p>Records are kept while the team uses the bot. To see or delete your data, ask the server's administrators. They can remove your records from the database.</p>
+<p>Records are kept while the team uses the bot. To see or delete your data, ask your server's administrators, who can ask the bot's operator to remove it.</p>
 
 <h2>Changes</h2>
 <p>If this policy changes, this page will be updated and the date above will change.</p>
 `);
 
 export const termsHtml = page('Terms of Service', `
-<p>The task master is a private Discord bot that a team uses to track shifts, tasks and GitHub activity. By using its commands, you agree to these terms.</p>
+<p>The task master is a Discord bot that teams use to track shifts, tasks and GitHub activity. By adding it to a server or using its commands, you agree to these terms.</p>
 
 <h2>Use</h2>
 <ul>

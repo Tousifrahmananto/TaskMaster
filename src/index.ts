@@ -1,4 +1,4 @@
-import { Env, verifyDiscord } from './discord';
+import { Env, verifyDiscord, getGuild } from './discord';
 import { handleInteraction } from './commands';
 import { verifyGithub } from './github';
 import { handleGithub } from './webhook';
@@ -7,7 +7,7 @@ import { privacyHtml, termsHtml } from './pages';
 
 export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-    const { pathname } = new URL(req.url);
+    const { pathname, origin } = new URL(req.url);
     if (req.method !== 'POST') {
       const html = pathname === '/privacy' ? privacyHtml : pathname === '/terms' ? termsHtml : null;
       if (html) return new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8' } });
@@ -23,15 +23,18 @@ export default {
         body,
       );
       if (!ok) return new Response('bad signature', { status: 401 });
-      return handleInteraction(JSON.parse(body), env, ctx);
+      return handleInteraction(JSON.parse(body), env, ctx, origin);
     }
 
-    if (pathname === '/github') {
+    // Each server gets its own webhook URL and secret from /setup.
+    const hook = pathname.match(/^\/github\/(\d{15,22})$/);
+    if (hook) {
       const body = await req.text();
-      if (!(await verifyGithub(env.GITHUB_WEBHOOK_SECRET, body, req.headers.get('x-hub-signature-256')))) {
+      const g = await getGuild(env, hook[1]);
+      if (!g || !(await verifyGithub(g.webhook_secret, body, req.headers.get('x-hub-signature-256')))) {
         return new Response('bad signature', { status: 401 });
       }
-      await handleGithub(env, req.headers.get('x-github-event'), JSON.parse(body));
+      await handleGithub(env, g, req.headers.get('x-github-event'), JSON.parse(body));
       return new Response(null, { status: 204 });
     }
 

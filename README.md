@@ -1,23 +1,29 @@
-# SDO Shift Tracker
+# The task master (SDO Shift Tracker)
 
-A Discord bot for shifts, tasks with lead review, and a GitHub push/PR feed. It runs free on Cloudflare Workers with a D1 database.
+A Discord bot for dev teams. It covers shifts, tasks with lead review, and a GitHub push/PR/CI feed. It runs free on Cloudflare Workers with a D1 database. Any number of servers can add it, and each one has its own settings and data.
 
 ## Commands
+- `/setup` (admins with Manage Server): pick this server's tasks channel, dev-feed channel, lead role, repos, timezone and shift end. It also gives you the GitHub webhook URL and secret for this server. Run it again at any time to change something.
 - `/login`, `/logoff`: start and end a shift. Logging off shows the hours worked, with breaks taken out.
 - `/break`, `/resume`: pause a shift.
-- Forgotten shifts close themselves an hour after `SHIFT_END` (9pm) and count up to 9pm. They show as auto-closed in `/report`.
+- Forgotten shifts close themselves `grace_minutes` (default 60) after the shift end time and count up to the shift end. They show as auto-closed in `/report`.
 - Deadline reminders go out 24h before a deadline and again when it's overdue.
-- `/assign user description deadline` (leads): creates a task and pings the user in #tasks.
+- `/assign user description deadline` (leads): creates a task and pings the user in the tasks channel.
 - `/submit task_id note`: sends a task for review. The review message has **Approve** and **Request changes** buttons; only leads can click them.
 - `/status [user]`: who is on shift now, and pending tasks.
 - `/report [days]` (leads): hours and approved tasks per member.
-- `/git commits|pr|prs [repo]`: look up any repo in `GITHUB_REPOS`. The repo option autocompletes.
+- `/git commits|pr|prs [repo]`: look up this server's repos. The repo option autocompletes.
 - `/linkgithub username`: link your GitHub account so you get pinged for your own CI failures and for change requests on your PRs.
 - PR linking: put `task-12` in a PR title or branch name and the PR gets attached to task 12. When the PR is merged, the task goes to review automatically.
-- GitHub webhook: posts pushes, PRs, reviews and CI failures to #dev-feed.
+- GitHub webhook: posts pushes, PRs, reviews and CI failures to the dev-feed channel.
 
-## One-time setup
-1. **Discord app**: create one at https://discord.com/developers/applications. Note the *Application ID* and *Public Key*, and create a *Bot token*. Invite the bot with scopes `bot applications.commands` and the permissions *Send Messages* and *View Channel*.
+## Adding the bot to a server
+1. Open the invite link: `https://discord.com/oauth2/authorize?client_id=<APP_ID>&scope=bot+applications.commands&permissions=3072`
+2. An admin runs `/setup` and picks the channels and lead role.
+3. Optional, for GitHub: run `/setup repos:org/repo`, then add the webhook URL and secret it prints to each repo (Settings → Webhooks). For private repos, also save a read-only token with `/setup github_token:...`.
+
+## Hosting it yourself (one time)
+1. **Discord app**: create one at https://discord.com/developers/applications and add a bot. Turn **Public Bot** on and **Requires OAuth2 Code Grant** off.
 2. **Install and log in**:
    ```powershell
    npm install
@@ -25,33 +31,33 @@ A Discord bot for shifts, tasks with lead review, and a GitHub push/PR feed. It 
    ```powershell
    npx wrangler login
    ```
-3. **Database**: run the command below, then paste the `database_id` it prints into `wrangler.toml`.
+3. **Database**: run the first command, paste the `database_id` it prints into `wrangler.toml`, then run the second.
    ```powershell
    npx wrangler d1 create sdo-shift-tracker
    ```
    ```powershell
    npm run db:remote
    ```
-4. **Config**: in `wrangler.toml`, fill in `TASKS_CHANNEL_ID`, `DEV_FEED_CHANNEL_ID`, `LEAD_ROLE_ID` and `GITHUB_REPOS` (comma-separated). Change `TZ_OFFSET` and `SHIFT_END` if needed. To copy IDs, turn on Developer Mode in Discord, then right-click → Copy ID.
-5. **Secrets**: run this once for each of `DISCORD_BOT_TOKEN`, `GITHUB_TOKEN`, `GITHUB_WEBHOOK_SECRET`.
+4. **Config**: in `wrangler.toml`, set `DISCORD_APP_ID` and `DISCORD_PUBLIC_KEY`. You can also change the default `TZ_OFFSET`, `SHIFT_END` and `AUTO_CLOSE_GRACE_MIN`.
+5. **Secrets**:
+   - Run the first command below and paste the bot token.
+   - Run the second; it sets `ENCRYPTION_KEY` to a random value. Servers need it to save their own GitHub tokens.
+   - Optional: `npx wrangler secret put GITHUB_TOKEN` sets a default read-only token for servers that don't save their own.
    ```powershell
    npx wrangler secret put DISCORD_BOT_TOKEN
    ```
-   For `GITHUB_TOKEN`, use a fine-grained token with read-only *Contents*, *Pull requests*, *Actions* and *Metadata* on every tracked repo. `GITHUB_WEBHOOK_SECRET` is any random string you choose.
+   ```powershell
+   [guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N') | npx wrangler secret put ENCRYPTION_KEY
+   ```
 6. **Deploy**:
    ```powershell
    npm run deploy
    ```
-   Then in the Discord developer portal, set the **Interactions Endpoint URL** to `https://<your-worker>.workers.dev/interactions`.
-7. **Register commands**:
+   Then in the developer portal, set the **Interactions Endpoint URL** to `https://<your-worker>.workers.dev/interactions`. Set the Terms of Service and Privacy Policy URLs to `/terms` and `/privacy` on the same address.
+7. **Register commands** (once, and again whenever the commands change). It asks for the bot token:
    ```powershell
    npm run register
    ```
-8. **GitHub webhook**: in each repo (or once at the org level), go to Settings → Webhooks → Add webhook.
-   - URL: `https://<your-worker>.workers.dev/github`
-   - Content type: `application/json`
-   - Secret: the same value as `GITHUB_WEBHOOK_SECRET`
-   - Events: *Pushes*, *Pull requests*, *Pull request reviews*, *Workflow runs*
 
 ## Dev
 ```powershell

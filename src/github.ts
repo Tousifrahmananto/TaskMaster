@@ -1,43 +1,44 @@
-import { Env, hexToBytes, ts } from './discord';
+import { Guild, hexToBytes, ts } from './discord';
 
 const firstLine = (s: string) => s.split('\n')[0].slice(0, 100);
 
-export const repoList = (env: Env) => env.GITHUB_REPOS.split(',').map((r) => r.trim()).filter(Boolean);
+export const repoList = (g: Pick<Guild, 'repos'> | null) => (g?.repos ?? '').split(',').map((r) => r.trim()).filter(Boolean);
 
-/** Only repos listed in GITHUB_REPOS can be queried, whatever the token can see. */
-export function pickRepo(env: Env, input?: string): string {
-  const repos = repoList(env);
+/** Only repos this server tracks can be queried, whatever the token can see. */
+export function pickRepo(g: Pick<Guild, 'repos'> | null, input?: string): string {
+  const repos = repoList(g);
+  if (!repos.length) throw new Error('This server tracks no repos yet. An admin can add them with /setup repos:org/repo');
   if (!input) return repos[0];
   const hit = repos.find((r) => r.toLowerCase() === input.toLowerCase());
   if (!hit) throw new Error(`Unknown repo \`${input}\`. Tracked: ${repos.join(', ')}`);
   return hit;
 }
 
-async function gh(env: Env, repo: string, path: string) {
+async function gh(token: string | undefined, repo: string, path: string) {
   const res = await fetch(`https://api.github.com/repos/${repo}${path}`, {
     headers: {
-      authorization: `Bearer ${env.GITHUB_TOKEN}`,
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
       accept: 'application/vnd.github+json',
       'user-agent': 'sdo-shift-tracker',
     },
   });
-  if (res.status === 404) throw new Error('Not found on GitHub (check the repo / branch / PR number).');
+  if (res.status === 404) throw new Error('Not found on GitHub (check the repo / branch / PR number, and that the token can read the repo).');
   if (!res.ok) throw new Error(`GitHub returned ${res.status}.`);
   return res.json<any>();
 }
 
-export async function gitCommits(env: Env, repoIn: string | undefined, branch: string | undefined, count: number) {
-  const repo = pickRepo(env, repoIn);
+export async function gitCommits(token: string | undefined, g: Guild | null, repoIn: string | undefined, branch: string | undefined, count: number) {
+  const repo = pickRepo(g, repoIn);
   const q = branch ? `sha=${encodeURIComponent(branch)}&` : ''; // no sha = default branch
-  const list: any[] = await gh(env, repo, `/commits?${q}per_page=${count}`);
+  const list: any[] = await gh(token, repo, `/commits?${q}per_page=${count}`);
   const lines = list.map((c) =>
     `• [\`${c.sha.slice(0, 7)}\`](<${c.html_url}>) ${firstLine(c.commit.message)} — ${c.author?.login ?? c.commit.author.name} ${ts(c.commit.author.date, 'R')}`);
   return `**Latest ${lines.length} commit(s) on \`${branch ?? 'default branch'}\` — ${repo}**\n${lines.join('\n') || '_none_'}`;
 }
 
-export async function gitPr(env: Env, repoIn: string | undefined, n: number) {
-  const repo = pickRepo(env, repoIn);
-  const [pr, reviews]: [any, any[]] = await Promise.all([gh(env, repo, `/pulls/${n}`), gh(env, repo, `/pulls/${n}/reviews`)]);
+export async function gitPr(token: string | undefined, g: Guild | null, repoIn: string | undefined, n: number) {
+  const repo = pickRepo(g, repoIn);
+  const [pr, reviews]: [any, any[]] = await Promise.all([gh(token, repo, `/pulls/${n}`), gh(token, repo, `/pulls/${n}/reviews`)]);
   const state = pr.merged ? '🟣 merged' : pr.state === 'closed' ? '⚪ closed' : pr.draft ? '📝 draft' : '🟢 open';
   // Latest non-comment review per reviewer
   const latest = new Map<string, string>();
@@ -51,10 +52,11 @@ export async function gitPr(env: Env, repoIn: string | undefined, n: number) {
   ].join('\n');
 }
 
-export async function gitPrs(env: Env, repoIn: string | undefined) {
-  const repos = repoIn ? [pickRepo(env, repoIn)] : repoList(env);
+export async function gitPrs(token: string | undefined, g: Guild | null, repoIn: string | undefined) {
+  const repos = repoIn ? [pickRepo(g, repoIn)] : repoList(g);
+  if (!repos.length) pickRepo(g); // throws the "no repos" message
   const all = await Promise.all(repos.map(async (repo) => {
-    const list: any[] = await gh(env, repo, '/pulls?state=open&per_page=20');
+    const list: any[] = await gh(token, repo, '/pulls?state=open&per_page=20');
     const lines = list.map((p) =>
       `• [#${p.number}](<${p.html_url}>) ${p.title}${p.draft ? ' (draft)' : ''} — ${p.user.login}, \`${p.head.ref}\` ${ts(p.created_at, 'R')}`);
     return `**${repo} — ${lines.length} open PR(s)**\n${lines.join('\n') || '_none_'}`;

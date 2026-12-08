@@ -1,4 +1,4 @@
-// Registers slash commands in one guild (instant updates).
+// Registers slash commands globally, so every server that adds the bot gets them.
 // Usage: npm run register   (reads IDs from wrangler.toml, asks for the bot token)
 import { readFileSync } from 'node:fs';
 import { createInterface } from 'node:readline/promises';
@@ -13,11 +13,11 @@ if (!DISCORD_BOT_TOKEN) {
   DISCORD_BOT_TOKEN = (await rl.question('Bot token: ')).trim();
   rl.close();
 }
-if (!DISCORD_APP_ID || !DISCORD_BOT_TOKEN || !GUILD_ID) {
-  throw new Error('Need DISCORD_APP_ID and GUILD_ID in wrangler.toml, and a bot token.');
+if (!DISCORD_APP_ID || !DISCORD_BOT_TOKEN) {
+  throw new Error('Need DISCORD_APP_ID in wrangler.toml, and a bot token.');
 }
 
-const USER = 6, STRING = 3, INT = 4, SUB = 1;
+const USER = 6, STRING = 3, INT = 4, SUB = 1, CHANNEL = 7, ROLE = 8;
 const commands = [
   { name: 'login', description: 'Start your shift' },
   { name: 'logoff', description: 'End your shift and log hours' },
@@ -26,6 +26,20 @@ const commands = [
   {
     name: 'linkgithub', description: 'Link your GitHub account (for CI/review pings)',
     options: [{ type: STRING, name: 'username', description: 'Your GitHub username', required: true, max_length: 39 }],
+  },
+  {
+    name: 'setup', description: "Set this server's channels, lead role and repos (admins)",
+    default_member_permissions: String(1 << 5), // Manage Server: hidden from everyone else
+    options: [
+      { type: CHANNEL, name: 'tasks_channel', description: 'Where tasks, reviews and reminders go', channel_types: [0] },
+      { type: CHANNEL, name: 'feed_channel', description: 'Where GitHub activity goes', channel_types: [0] },
+      { type: ROLE, name: 'lead_role', description: 'Who can assign, review and see reports' },
+      { type: STRING, name: 'repos', description: 'Comma-separated org/repo list', max_length: 500 },
+      { type: STRING, name: 'timezone', description: 'UTC offset for deadlines, e.g. +06:00', max_length: 6 },
+      { type: STRING, name: 'shift_end', description: 'When shifts end, e.g. 21:00', max_length: 5 },
+      { type: INT, name: 'grace_minutes', description: 'Close forgotten shifts this long after shift end', min_value: 0, max_value: 240 },
+      { type: STRING, name: 'github_token', description: "Read-only token for private repos ('clear' to remove)", max_length: 300 },
+    ],
   },
   {
     name: 'assign', description: 'Assign a task (leads only)',
@@ -76,10 +90,17 @@ const commands = [
   },
 ].map((c) => ({ ...c, contexts: [0] })); // guild only
 
-const res = await fetch(`https://discord.com/api/v10/applications/${DISCORD_APP_ID}/guilds/${GUILD_ID}/commands`, {
+const api = (path, body) => fetch(`https://discord.com/api/v10/applications/${DISCORD_APP_ID}${path}`, {
   method: 'PUT',
   headers: { authorization: `Bot ${DISCORD_BOT_TOKEN}`, 'content-type': 'application/json' },
-  body: JSON.stringify(commands),
+  body: JSON.stringify(body),
 });
-console.log(res.ok ? `Registered ${commands.length} commands.` : `Failed ${res.status}: ${await res.text()}`);
+
+const res = await api('/commands', commands);
+console.log(res.ok ? `Registered ${commands.length} commands for every server.` : `Failed ${res.status}: ${await res.text()}`);
 if (!res.ok) process.exitCode = 1;
+// Remove the old per-server copies, or that server would show every command twice.
+else if (GUILD_ID) {
+  const old = await api(`/guilds/${GUILD_ID}/commands`, []);
+  console.log(old.ok ? `Cleared old commands from server ${GUILD_ID}.` : `Could not clear old server commands: ${old.status}`);
+}

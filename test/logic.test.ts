@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { submitError, reviewError } from '../src/commands';
+import { submitError, reviewError, isAdmin } from '../src/commands';
+import { encrypt, decrypt } from '../src/crypt';
 import { parseDeadline, fmtMinutes, minutesBetween, workedMinutes, shiftCutoff } from '../src/time';
 import { verifyGithub, formatEvent, taskRefs, pingLogin, pickRepo } from '../src/github';
 import { verifyDiscord } from '../src/discord';
@@ -98,11 +99,13 @@ describe('breaks + auto-close', () => {
 });
 
 describe('repos, task links, pings', () => {
-  const env = { GITHUB_REPOS: 'org/api, org/web' } as any;
+  const g = { repos: 'org/api, org/web' };
   it('picks only tracked repos', () => {
-    expect(pickRepo(env)).toBe('org/api');
-    expect(pickRepo(env, 'ORG/web')).toBe('org/web');
-    expect(() => pickRepo(env, 'evil/repo')).toThrow(/Unknown repo/);
+    expect(pickRepo(g)).toBe('org/api');
+    expect(pickRepo(g, 'ORG/web')).toBe('org/web');
+    expect(() => pickRepo(g, 'evil/repo')).toThrow(/Unknown repo/);
+    expect(() => pickRepo({ repos: '' })).toThrow(/no repos/);
+    expect(() => pickRepo(null)).toThrow(/no repos/);
   });
   it('finds task refs in titles and branches', () => {
     expect(taskRefs('Fix login (task-12) feature/task_7-x Task #3 Task 12')).toEqual([12, 7, 3]);
@@ -118,5 +121,21 @@ describe('repos, task links, pings', () => {
       workflow_run: { conclusion: 'failure', name: 'CI', head_branch: 'main', actor: { login: 'dev' }, head_commit: { message: 'oops\nmore' }, html_url: 'u' } });
     expect(out).toContain('CI failed');
     expect(out).toContain('`main`');
+  });
+});
+
+describe('multi-server', () => {
+  it('detects admins from the permission bitfield', () => {
+    expect(isAdmin('8')).toBe(true); // Administrator
+    expect(isAdmin('32')).toBe(true); // Manage Server
+    expect(isAdmin('2147483647')).toBe(true);
+    expect(isAdmin('1024')).toBe(false); // View Channel only
+    expect(isAdmin(undefined)).toBe(false);
+  });
+  it('encrypts saved GitHub tokens and rejects the wrong key', async () => {
+    const box = await encrypt('key-1', 'github_pat_abc');
+    expect(box).not.toContain('github_pat_abc');
+    expect(await decrypt('key-1', box)).toBe('github_pat_abc');
+    await expect(decrypt('key-2', box)).rejects.toThrow();
   });
 });
