@@ -17,7 +17,7 @@ export function submitError(task: Task | null, userId: string): string | null {
 
 export function reviewError(task: Task | null): string | null {
   if (!task) return 'Task not found.';
-  if (task.status !== 'submitted') return `Task #${task.id} is \`${task.status}\`, not waiting for review.`;
+  if (task.status !== 'submitted') return `Task #${task.num} is \`${task.status}\`, not waiting for review.`;
   return null;
 }
 
@@ -30,9 +30,9 @@ const opts = (list: any[] = []): Record<string, any> => Object.fromEntries(list.
 const now = () => new Date().toISOString();
 const NEEDS_SETUP = "This server isn't set up yet. An admin can run /setup to pick the tasks channel and lead role.";
 
-// shortcut: task IDs are global, so a server's first task may be #57; per-server numbering if anyone minds.
-export const getTask = (env: Env, gid: string, id: number) =>
-  env.DB.prepare('SELECT * FROM tasks WHERE id = ? AND guild_id = ?').bind(id, gid).first<Task>();
+/** Look up a task by the number people see in this server. */
+export const getTask = (env: Env, gid: string, num: number) =>
+  env.DB.prepare('SELECT * FROM tasks WHERE num = ? AND guild_id = ?').bind(num, gid).first<Task>();
 const openShift = (env: Env, gid: string, userId: string) =>
   env.DB.prepare('SELECT * FROM shifts WHERE guild_id = ? AND user_id = ? AND end_at IS NULL').bind(gid, userId).first<Shift>();
 
@@ -40,12 +40,12 @@ const openShift = (env: Env, gid: string, userId: string) =>
 export async function submitTask(env: Env, g: Guild, t: Task, note: string, by: string) {
   // Post first: if Discord fails the task stays open instead of stuck as submitted with no buttons.
   const msg = await postMessage(env, g.tasks_channel_id!, {
-    content: `📬 <@${t.assigner_id}> **Task #${t.id}** submitted by ${by}\n> ${t.description}\n**Note:** ${note}${t.pr_url ? `\n**PR:** <${t.pr_url}>` : ''}`,
+    content: `📬 <@${t.assigner_id}> **Task #${t.num}** submitted by ${by}\n> ${t.description}\n**Note:** ${note}${t.pr_url ? `\n**PR:** <${t.pr_url}>` : ''}`,
     components: [{
       type: 1,
       components: [
-        { type: 2, style: 3, label: 'Approve', custom_id: `approve:${t.id}` },
-        { type: 2, style: 4, label: 'Request changes', custom_id: `changes:${t.id}` },
+        { type: 2, style: 3, label: 'Approve', custom_id: `approve:${t.num}` },
+        { type: 2, style: 4, label: 'Request changes', custom_id: `changes:${t.num}` },
       ],
     }],
   });
@@ -295,10 +295,7 @@ async function assign(env: Env, g: Guild, assignerId: string, o: Record<string, 
   const { tz } = settings(env, g);
   const deadline = parseDeadline(o.deadline, tz);
   if (!deadline) return reply(`Deadline must look like \`2026-12-31 17:00\` (timezone ${tz}).`, true);
-  const task = await env.DB.prepare(
-    'INSERT INTO tasks (guild_id, assignee_id, assigner_id, description, deadline, created_at) VALUES (?, ?, ?, ?, ?, ?) RETURNING id',
-  ).bind(g.guild_id, o.user, assignerId, o.description, deadline, now()).first<{ id: number }>();
-  const id = task!.id;
+  const id = await nextTask(env, g.guild_id, o.user, assignerId, o.description, deadline);
   try {
     await postMessage(env, g.tasks_channel_id!, {
       content: `📋 **Task #${id}** for <@${o.user}> from <@${assignerId}>\n> ${o.description}\nDue ${ts(deadline, 'F')} (${ts(deadline, 'R')})\n_Put \`task-${id}\` in your PR title or branch to link it._`,
@@ -309,12 +306,27 @@ async function assign(env: Env, g: Guild, assignerId: string, o: Record<string, 
   return reply(`Task #${id} assigned to <@${o.user}>.`, true);
 }
 
+/** Insert a task with this server's next number. Two leads assigning at once collide on the unique index, so retry. */
+async function nextTask(env: Env, gid: string, user: string, by: string, description: string, deadline: string): Promise<number> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const row = await env.DB.prepare(
+        `INSERT INTO tasks (guild_id, num, assignee_id, assigner_id, description, deadline, created_at)
+         VALUES (?1, (SELECT COALESCE(MAX(num), 0) + 1 FROM tasks WHERE guild_id = ?1), ?2, ?3, ?4, ?5, ?6) RETURNING num`,
+      ).bind(gid, user, by, description, deadline, now()).first<{ num: number }>();
+      return row!.num;
+    } catch (e) {
+      if (attempt >= 3 || !String(e).includes('UNIQUE')) throw e;
+    }
+  }
+}
+
 async function submit(env: Env, g: Guild, userId: string, o: Record<string, any>) {
   const task = await getTask(env, g.guild_id, o.task_id);
   const err = submitError(task, userId);
   if (err) return reply(err, true);
   await submitTask(env, g, task!, o.note, `<@${userId}>`);
-  return reply(`Task #${task!.id} submitted for review.`, true);
+  return reply(`Task #${task!.num} submitted for review.`, true);
 }
 
 async function review(env: Env, gid: string, i: any, leadId: string, id: number, note: string | null) {
@@ -325,7 +337,7 @@ async function review(env: Env, gid: string, i: any, leadId: string, id: number,
   // Guard on status so two leads clicking at once can't both win.
   const res = await env.DB.prepare(
     "UPDATE tasks SET status = ?, reviewer_id = ?, review_note = ?, reviewed_at = ? WHERE id = ? AND status = 'submitted'",
-  ).bind(status, leadId, note, now(), id).run();
+  ).bind(status, leadId, note, now(), task!.id).run();
   if (!res.meta.changes) return reply('Someone already reviewed this task.', true);
 
   const line = note === null ? `✅ Approved by <@${leadId}>` : `🔁 Changes requested by <@${leadId}>: ${note}`;
@@ -356,7 +368,7 @@ async function status(env: Env, gid: string, user?: string) {
   const taskLines = tasks.results.map((k) => {
     const late = k.status !== 'submitted' && k.deadline < t ? ' ⚠️ **overdue**' : '';
     const pr = k.pr_url ? ` [PR](<${k.pr_url}>)` : '';
-    return `• #${k.id} \`${k.status}\` <@${k.assignee_id}> — ${clip(k.description, 80)} — due ${ts(k.deadline, 'R')}${late}${pr}`;
+    return `• #${k.num} \`${k.status}\` <@${k.assignee_id}> — ${clip(k.description, 80)} — due ${ts(k.deadline, 'R')}${late}${pr}`;
   });
   return reply(
     `**On shift**\n${shiftLines.join('\n') || '_nobody_'}\n\n**Pending tasks**\n${taskLines.join('\n') || '_none_'}`,

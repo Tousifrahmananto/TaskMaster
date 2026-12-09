@@ -38,7 +38,8 @@ export const settings = (env: Env, g: Partial<Pick<Guild, 'tz_offset' | 'shift_e
 });
 
 export type Task = {
-  id: number;
+  id: number;  // internal
+  num: number; // what people see: counts from 1 in each server
   assignee_id: string;
   assigner_id: string;
   description: string;

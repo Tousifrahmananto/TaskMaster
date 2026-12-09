@@ -15,6 +15,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS one_open_shift ON shifts(guild_id, user_id) WH
 CREATE TABLE IF NOT EXISTS tasks (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   guild_id TEXT NOT NULL,
+  num INTEGER NOT NULL,     -- shown as #num, counts from 1 in each server
   assignee_id TEXT NOT NULL,
   assigner_id TEXT NOT NULL,
   description TEXT NOT NULL,
@@ -31,6 +32,7 @@ CREATE TABLE IF NOT EXISTS tasks (
   reminded_24h INTEGER NOT NULL DEFAULT 0,
   reminded_overdue INTEGER NOT NULL DEFAULT 0
 );
+CREATE UNIQUE INDEX IF NOT EXISTS task_num ON tasks(guild_id, num);
 
 CREATE TABLE IF NOT EXISTS github_users (
   discord_id TEXT PRIMARY KEY,

@@ -39,12 +39,12 @@ async function remindDeadlines(env: Env) {
   const soon = await env.DB.prepare(`${base} AND t.reminded_24h = 0 AND t.deadline > ? AND t.deadline <= ?`)
     .bind(now, in24h).all<Task & WithGuild>();
   for (const t of soon.results) {
-    await safePost(env, t.tasks_channel_id, `⏳ <@${t.assignee_id}> Task #${t.id} is due ${ts(t.deadline, 'R')}:\n> ${t.description}`);
+    await safePost(env, t.tasks_channel_id, `⏳ <@${t.assignee_id}> Task #${t.num} is due ${ts(t.deadline, 'R')}:\n> ${t.description}`);
     await env.DB.prepare('UPDATE tasks SET reminded_24h = 1 WHERE id = ?').bind(t.id).run();
   }
   const late = await env.DB.prepare(`${base} AND t.reminded_overdue = 0 AND t.deadline <= ?`).bind(now).all<Task & WithGuild>();
   for (const t of late.results) {
-    await safePost(env, t.tasks_channel_id, `⚠️ <@${t.assignee_id}> Task #${t.id} is **overdue** (was due ${ts(t.deadline, 'R')}). cc <@${t.assigner_id}>\n> ${t.description}`);
+    await safePost(env, t.tasks_channel_id, `⚠️ <@${t.assignee_id}> Task #${t.num} is **overdue** (was due ${ts(t.deadline, 'R')}). cc <@${t.assigner_id}>\n> ${t.description}`);
     await env.DB.prepare('UPDATE tasks SET reminded_24h = 1, reminded_overdue = 1 WHERE id = ?').bind(t.id).run();
   }
 }

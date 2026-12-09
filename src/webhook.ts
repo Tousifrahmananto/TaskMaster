@@ -24,7 +24,7 @@ async function linkTasks(env: Env, g: Guild, p: any) {
   for (const id of taskRefs(`${pr.title} ${pr.head.ref}`)) {
     const task = await getTask(env, g.guild_id, id);
     if (!task || task.status === 'approved') continue;
-    await env.DB.prepare('UPDATE tasks SET pr_url = ? WHERE id = ?').bind(pr.html_url, id).run();
+    await env.DB.prepare('UPDATE tasks SET pr_url = ? WHERE id = ?').bind(pr.html_url, task.id).run();
     if (p.action === 'closed' && pr.merged && task.status !== 'submitted' && g.tasks_channel_id) {
       await submitTask(env, g, { ...task, pr_url: pr.html_url }, `PR #${pr.number} merged`, `<@${task.assignee_id}> (via PR merge)`);
     }

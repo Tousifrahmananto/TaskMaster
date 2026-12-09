@@ -26,7 +26,7 @@ describe('deadline + hours', () => {
 });
 
 describe('task transitions', () => {
-  const base = { id: 1, assignee_id: 'u1', assigner_id: 'lead', description: 'x', deadline: '', submission_note: null, pr_url: null };
+  const base = { id: 1, num: 1, assignee_id: 'u1', assigner_id: 'lead', description: 'x', deadline: '', submission_note: null, pr_url: null };
   it('only the assignee can submit an open / changes_requested task', () => {
     expect(submitError({ ...base, status: 'open' }, 'u1')).toBeNull();
     expect(submitError({ ...base, status: 'changes_requested' }, 'u1')).toBeNull();
