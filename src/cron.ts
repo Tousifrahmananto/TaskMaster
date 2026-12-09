@@ -1,17 +1,18 @@
 import { Env, Task, Shift, Guild, postMessage, ts, settings } from './discord';
 import { shiftCutoff, workedMinutes, fmtMinutes } from './time';
+import { postAttendance } from './attendance';
 
 export async function runCron(env: Env) {
   await autoCloseShifts(env);
   await remindDeadlines(env);
 }
 
-type WithGuild = Partial<Pick<Guild, 'tz_offset' | 'shift_end' | 'grace_min' | 'tasks_channel_id'>>;
+type WithGuild = Partial<Pick<Guild, 'tz_offset' | 'shift_end' | 'grace_min' | 'tasks_channel_id' | 'attendance_channel_id'>>;
 
 /** Close shifts nobody logged off from, counting time only up to that server's shift end. */
 async function autoCloseShifts(env: Env) {
   const open = await env.DB.prepare(
-    'SELECT s.*, g.tz_offset, g.shift_end, g.grace_min, g.tasks_channel_id FROM shifts s LEFT JOIN guilds g ON g.guild_id = s.guild_id WHERE s.end_at IS NULL',
+    'SELECT s.*, g.tz_offset, g.shift_end, g.grace_min, g.tasks_channel_id, g.attendance_channel_id FROM shifts s LEFT JOIN guilds g ON g.guild_id = s.guild_id WHERE s.end_at IS NULL',
   ).all<Shift & WithGuild>();
   for (const s of open.results) {
     const { tz, shiftEnd, graceMin } = settings(env, s);
@@ -21,7 +22,13 @@ async function autoCloseShifts(env: Env) {
     const r = await env.DB.prepare(
       'UPDATE shifts SET end_at = ?, minutes = ?, break_start = NULL, auto_closed = 1 WHERE id = ? AND end_at IS NULL',
     ).bind(cutoff, minutes, s.id).run();
-    if (r.meta.changes) await safePost(env, s.tasks_channel_id, `⏰ <@${s.user_id}> you didn't /logoff, so your shift was closed at ${ts(cutoff, 't')} with **${fmtMinutes(minutes)}** counted.`);
+    if (!r.meta.changes) continue;
+    const msg = `⏰ <@${s.user_id}> you didn't /logoff, so your shift was closed at ${ts(cutoff, 't')} with **${fmtMinutes(minutes)}** counted.`;
+    if (s.attendance_channel_id) {
+      // Thread messages don't ping, so this one mentions them on purpose.
+      try { await postAttendance(env, s.guild_id, s.attendance_channel_id, s.user_id, msg, true); continue; } catch (e) { console.error(e); }
+    }
+    await safePost(env, s.tasks_channel_id, msg);
   }
 }
 

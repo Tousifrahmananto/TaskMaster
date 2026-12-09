@@ -17,7 +17,7 @@ if (!DISCORD_APP_ID || !DISCORD_BOT_TOKEN) {
   throw new Error('Need DISCORD_APP_ID in wrangler.toml, and a bot token.');
 }
 
-const USER = 6, STRING = 3, INT = 4, SUB = 1, CHANNEL = 7, ROLE = 8;
+const USER = 6, STRING = 3, INT = 4, BOOL = 5, SUB = 1, CHANNEL = 7, ROLE = 8;
 const commands = [
   { name: 'login', description: 'Start your shift' },
   { name: 'logoff', description: 'End your shift and log hours' },
@@ -33,6 +33,7 @@ const commands = [
     options: [
       { type: CHANNEL, name: 'tasks_channel', description: 'Where tasks, reviews and reminders go', channel_types: [0] },
       { type: CHANNEL, name: 'feed_channel', description: 'Where GitHub activity goes', channel_types: [0] },
+      { type: CHANNEL, name: 'attendance_channel', description: 'Login/logoff go to one thread per person here', channel_types: [0] },
       { type: ROLE, name: 'lead_role', description: 'Who can assign, review and see reports' },
       { type: STRING, name: 'repos', description: 'Comma-separated org/repo list', max_length: 500 },
       { type: STRING, name: 'timezone', description: 'UTC offset for deadlines, e.g. +06:00', max_length: 6 },
@@ -63,6 +64,17 @@ const commands = [
   {
     name: 'report', description: 'Hours per member (leads only)',
     options: [{ type: INT, name: 'days', description: 'Look back this many days (default 7)', min_value: 1, max_value: 90 }],
+  },
+  {
+    name: 'timesheet', description: 'Download shifts as a spreadsheet (leads only)',
+    options: [
+      { type: USER, name: 'user', description: 'Only this member' },
+      { type: INT, name: 'days', description: 'Look back this many days (default 7)', min_value: 1, max_value: 366 },
+    ],
+  },
+  {
+    name: 'dashboard', description: 'Private link to the attendance dashboard (leads only)',
+    options: [{ type: BOOL, name: 'reset', description: 'Make a new link and turn the old one off' }],
   },
   {
     name: 'git', description: 'GitHub lookups',

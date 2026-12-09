@@ -4,15 +4,19 @@ import { verifyGithub } from './github';
 import { handleGithub } from './webhook';
 import { runCron } from './cron';
 import { privacyHtml, termsHtml } from './pages';
+import { handleDashboard } from './attendance';
 
 export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const { pathname, origin } = new URL(req.url);
     if (req.method !== 'POST') {
-      // Short install link: /invite → Discord's add-bot page (View Channels + Send Messages).
+      // Short install link: /invite → Discord's add-bot page.
+      // View Channels, Send Messages, Create Public Threads, Send Messages in Threads.
       if (pathname === '/invite') {
-        return Response.redirect(`https://discord.com/oauth2/authorize?client_id=${env.DISCORD_APP_ID}&scope=bot+applications.commands&permissions=3072`, 302);
+        return Response.redirect(`https://discord.com/oauth2/authorize?client_id=${env.DISCORD_APP_ID}&scope=bot+applications.commands&permissions=309237648384`, 302);
       }
+      const dash = pathname.match(/^\/dash\/(\d{15,22})(\.csv)?$/);
+      if (dash) return handleDashboard(env, dash[1], !!dash[2], new URL(req.url).searchParams);
       const html = pathname === '/privacy' ? privacyHtml : pathname === '/terms' ? termsHtml : null;
       if (html) return new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8' } });
       return new Response('SDO Shift Tracker is running.');

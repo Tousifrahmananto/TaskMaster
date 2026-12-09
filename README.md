@@ -22,7 +22,7 @@
 | **Shifts** | `/login`, `/break`, `/resume`, `/logoff` record who is working and for how long. Break time isn't counted. If someone forgets to log off, the shift closes itself after the shift end time. |
 | **Tasks and review** | Leads `/assign` tasks with a deadline. Developers `/submit` them with a note or link. Leads then click **Approve** or **Request changes**. Reminders go out 24 hours before a deadline and again when it's overdue. |
 | **GitHub** | Pushes, pull requests, reviews and failed CI runs are posted to a feed channel. `/git` looks up commits and PRs. A PR with `task-12` in its title or branch is linked to task 12, and merging it sends the task for review. |
-| **Reports** | `/status` shows who's on shift and which tasks are pending. `/report` shows hours worked and tasks approved per person. |
+| **Reports** | `/status` shows who's on shift and which tasks are pending. `/report` shows hours worked and tasks approved per person. `/timesheet` downloads shifts as a spreadsheet, and `/dashboard` gives leads a private web page with every login and logoff. |
 
 Any number of Discord servers can use the bot. Each server has its own settings, channels and data.
 
@@ -60,6 +60,7 @@ Only members with **Manage Server** can see and run `/setup`. Everyone else's co
    |---|---|---|
    | `tasks_channel` | Where tasks, reviews and reminders are posted | `#tasks` |
    | `feed_channel` | Where GitHub activity is posted | `#dev-feed` |
+   | `attendance_channel` | Optional. Each person gets their own thread here, and their /login, /break, /resume and /logoff go into it. The bot needs Create Public Threads and Send Messages in Threads in this channel | `#login-logoff` |
    | `lead_role` | Who can assign, review and see reports | `@Lead` |
    | `timezone` | UTC offset that deadlines are typed in | `+06:00` |
    | `shift_end` | When the working day ends | `21:00` |
@@ -122,6 +123,8 @@ After that, the bot pings you in the feed channel when your CI run fails or some
 | `/assign user description deadline` | Lead | Create a task. Deadline format: `2026-12-31 17:00`. |
 | *Approve* / *Request changes* | Lead | Buttons on the review request. Request changes asks for a note, reopens the task, and pings the assignee. |
 | `/report [days]` | Lead | Hours, shifts, auto-closed shifts and approved tasks per person. Default 7 days, up to 90. |
+| `/timesheet [user] [days]` | Lead | A CSV file of shifts (date, name, login, logoff, break, worked) that opens in Excel or Google Sheets. Default 7 days. |
+| `/dashboard [reset]` | Lead | A private link to a web page listing every shift, with date and person filters, totals and a CSV download. `reset:True` turns the old link off. |
 | `/git commits [repo] [branch] [count]` | Everyone | Latest commits. |
 | `/git pr number [repo]` | Everyone | One PR: state, branches, size, reviews. |
 | `/git prs [repo]` | Everyone | Open PRs across your repos. |

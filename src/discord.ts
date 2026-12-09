@@ -23,6 +23,8 @@ export type Guild = {
   grace_min: number | null;
   webhook_secret: string;
   gh_token_enc: string | null;
+  attendance_channel_id: string | null;
+  dash_key: string | null;
 };
 
 export const getGuild = (env: Env, guildId: string) =>
@@ -48,6 +50,7 @@ export type Task = {
 
 export type Shift = {
   id: number;
+  guild_id: string;
   user_id: string;
   start_at: string;
   break_start: string | null;
@@ -81,7 +84,7 @@ export const reply = (content: string, ephemeral = false) =>
 
 export const ts = (iso: string, style = 'f') => `<t:${Math.floor(Date.parse(iso) / 1000)}:${style}>`;
 
-async function api(env: Env, method: string, path: string, body?: unknown) {
+export async function api(env: Env, method: string, path: string, body?: unknown) {
   const res = await fetch(API + path, {
     method,
     headers: { authorization: `Bot ${env.DISCORD_BOT_TOKEN}`, 'content-type': 'application/json' },

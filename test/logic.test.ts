@@ -1,4 +1,6 @@
 import { describe, it, expect } from 'vitest';
+import { toRow, toCsv, totals } from '../src/attendance';
+import { localDateTime } from '../src/time';
 import { submitError, reviewError, isAdmin } from '../src/commands';
 import { encrypt, decrypt } from '../src/crypt';
 import { parseDeadline, fmtMinutes, minutesBetween, workedMinutes, shiftCutoff } from '../src/time';
@@ -137,5 +139,37 @@ describe('multi-server', () => {
     expect(box).not.toContain('github_pat_abc');
     expect(await decrypt('key-1', box)).toBe('github_pat_abc');
     await expect(decrypt('key-2', box)).rejects.toThrow();
+  });
+});
+
+describe('attendance timesheet', () => {
+  const base = { user_id: '1', name: 'Rafi', break_minutes: 20, break_start: null, auto_closed: 0 };
+
+  it('shows times in team time, and the end date for shifts past midnight', () => {
+    expect(localDateTime('2026-12-08T08:01:00.000Z', '+06:00')).toEqual(['2026-12-08', '14:01']);
+    const r = toRow({ ...base, start_at: '2026-12-08T15:00:00.000Z', end_at: '2026-12-08T19:30:00.000Z', minutes: 250 }, '+06:00');
+    expect(r).toMatchObject({ date: '2026-12-08', login: '21:00', logoff: '2026-12-09 01:30', worked: 250 });
+  });
+
+  it('marks open shifts and auto-closed ones', () => {
+    const open = toRow({ ...base, start_at: new Date(Date.now() - 3600000).toISOString(), end_at: null, minutes: null, break_minutes: 0 }, '+00:00');
+    expect(open.logoff).toBe('on shift');
+    expect(open.worked).toBeGreaterThanOrEqual(59);
+    expect(toRow({ ...base, start_at: '2026-12-08T08:00:00Z', end_at: '2026-12-08T15:00:00Z', minutes: 400, auto_closed: 1 }, '+06:00').auto).toBe(true);
+  });
+
+  it('writes a spreadsheet-safe CSV', () => {
+    const csv = toCsv([{ date: '2026-12-08', name: '=HYPERLINK("x")', login: '14:01', logoff: '20:30', breakMin: 20, worked: 369, auto: false }]);
+    const [head, row] = csv.replace('﻿', '').trim().split('\r\n');
+    expect(head).toBe('"Date","Name","Login","Logoff","Break","Worked","Worked (hours)","Auto-closed"');
+    expect(row).toBe('"2026-12-08","\'=HYPERLINK(""x"")","14:01","20:30","0h 20m","6h 9m","6.15",""');
+  });
+
+  it('totals per person', () => {
+    const r = (name: string, date: string, worked: number) => ({ date, name, login: '', logoff: '', breakMin: 0, worked, auto: false });
+    expect(totals([r('A', 'd1', 60), r('B', 'd1', 30), r('A', 'd1', 30), r('A', 'd2', 10)])).toEqual([
+      { name: 'A', minutes: 100, shifts: 3, days: 2 },
+      { name: 'B', minutes: 30, shifts: 1, days: 1 },
+    ]);
   });
 });

@@ -9,11 +9,11 @@ const page = (title: string, body: string) => `<!DOCTYPE html>
 <body><h1>${title}</h1><p class="muted">The task master (Discord bot) · Last updated 8 December 2026</p>${body}</body></html>`;
 
 export const privacyHtml = page('Privacy Policy', `
-<p>The task master is a Discord bot that teams add to their servers to record work shifts and tasks. Each server's data is kept separate and is only shown inside that server. This page explains what it stores and why.</p>
+<p>The task master is a Discord bot that teams add to their servers to record work shifts and tasks. Each server's data is kept separate and is only shown to that server: inside Discord, and on an attendance dashboard whose private link only the server's leads can get. This page explains what it stores and why.</p>
 
 <h2>What we store</h2>
 <ul>
-  <li><strong>Discord user IDs</strong> of people who use the bot's commands, or who are assigned tasks. We don't store usernames, avatars or messages.</li>
+  <li><strong>Discord user IDs and server display names</strong> of people who use the shift commands or are assigned tasks, so timesheets show names. We don't store avatars or messages.</li>
   <li><strong>Shifts:</strong> start and end times, break time, and hours worked, from <code>/login</code>, <code>/logoff</code>, <code>/break</code> and <code>/resume</code>.</li>
   <li><strong>Tasks:</strong> the description, deadline, status, completion note, the lead's review note, and any linked GitHub pull request.</li>
   <li><strong>GitHub usernames</strong> that members link with <code>/linkgithub</code>.</li>

@@ -37,3 +37,9 @@ export function shiftCutoff(startAt: string, tzOffset: string, shiftEnd: string)
   const cutoff = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate(), h, mi) - off * 60000;
   return new Date(Math.max(cutoff, start + 3600000)).toISOString();
 }
+
+/** UTC ISO → ["YYYY-MM-DD", "HH:mm"] in the team's UTC offset. */
+export function localDateTime(iso: string, tzOffset: string): [string, string] {
+  const t = new Date(Date.parse(iso) + (tzMinutes(tzOffset) ?? 0) * 60000).toISOString();
+  return [t.slice(0, 10), t.slice(11, 16)];
+}

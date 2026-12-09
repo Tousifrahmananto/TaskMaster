@@ -14,7 +14,7 @@
    COLOUR deep green #00463c field, white, lime #d4f07a shift, coral #ff6f59 task, sky #8fd3ff code
    TYPE Inter Tight 700 + Inter
    LAYOUT title across the top of the green band, map full width beneath; below, white bands for flows, commands, automation, hosting, data, rollout */
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0c1714);--ink:light-dark(#121a18,#e8efec);--mute:light-dark(#4f5d59,#9fb0ab);--rule:light-dark(#dfe6e3,#24332f);--panel:light-dark(#f3f7f5,#13211d);--green:#00463c;--lime:#d4f07a;--coral:#ff6f59;--sky:#8fd3ff;--accent:light-dark(#00664f,#7fd6b4)}
+:root{color-scheme:light;--bg:light-dark(#ffffff,#0c1714);--ink:light-dark(#121a18,#e8efec);--mute:light-dark(#4f5d59,#9fb0ab);--rule:light-dark(#dfe6e3,#24332f);--panel:light-dark(#f3f7f5,#13211d);--green:#00463c;--lime:#d4f07a;--coral:#ff6f59;--sky:#8fd3ff;--accent:light-dark(#00664f,#7fd6b4)}
 :root[data-theme=light]{color-scheme:light}
 :root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
@@ -37,7 +37,7 @@ code{font:14px/1.4 ui-monospace,Consolas,monospace;background:var(--panel);paddi
 .hero a.cta{color:#0b2a24}
 .cta:hover,.cta:focus-visible{background:#e6f5c8;outline:2px solid #fff;outline-offset:2px}
 .steps{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
-.steps li{background:var(--bg);border-radius:10px;padding:16px 18px;border:1px solid var(--rule)}
+.steps li{background:var(--bg);border-radius:10px;padding:16px 18px;border:1px solid var(--rule);overflow-wrap:anywhere}
 .steps b{display:block;font-family:"Inter Tight",Inter,sans-serif;font-size:19px;margin-bottom:4px}
 @media(max-width:800px){.steps{grid-template-columns:minmax(0,1fr)}}
 .hero a{color:var(--lime)}

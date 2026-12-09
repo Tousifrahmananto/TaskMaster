@@ -2,6 +2,8 @@ import { Env, Guild, Task, Shift, json, reply, ts, postMessage, editOriginal, cl
 import { gitCommits, gitPr, gitPrs, repoList } from './github';
 import { parseDeadline, fmtMinutes, minutesBetween, workedMinutes, tzMinutes } from './time';
 import { encrypt, githubToken, randomHex } from './crypt';
+import { memberName, saveMember, postAttendance, timesheet, toCsv, totals } from './attendance';
+import { localDateTime } from './time';
 
 // ---------- pure helpers (unit tested) ----------
 
@@ -74,10 +76,13 @@ export async function handleInteraction(i: any, env: Env, ctx: ExecutionContext,
   if (i.type === 2) {
     const o = opts(i.data.options);
     switch (i.data.name) {
-      case 'login': return login(env, gid, userId);
-      case 'logoff': return logoff(env, gid, userId);
-      case 'break': return startBreak(env, gid, userId);
-      case 'resume': return resume(env, gid, userId);
+      case 'login': case 'logoff': case 'break': case 'resume': {
+        const fn = { login, logoff, break: startBreak, resume }[i.data.name as 'login'];
+        const r = await fn(env, gid, userId);
+        return 'error' in r ? reply(r.error, true) : shiftReply(env, ctx, g, i, gid, userId, r.text);
+      }
+      case 'timesheet': return isLead && g ? timesheetFile(env, g, o) : leadOnly();
+      case 'dashboard': return isLead && g ? dashboardLink(env, g, o.reset === true, origin) : leadOnly();
       case 'assign':
         if (!isLead) return leadOnly();
         return g?.tasks_channel_id ? assign(env, g, userId, o) : reply(NEEDS_SETUP, true);
@@ -152,6 +157,7 @@ async function setup(env: Env, gid: string, o: Record<string, any>, origin: stri
   const set = (col: string, v: unknown) => { if (v !== undefined) { sets.push(`${col} = ?`); vals.push(v); } };
   set('tasks_channel_id', o.tasks_channel);
   set('feed_channel_id', o.feed_channel);
+  set('attendance_channel_id', o.attendance_channel);
   set('lead_role_id', o.lead_role);
   set('repos', repos);
   set('tz_offset', o.timezone);
@@ -167,6 +173,7 @@ async function setup(env: Env, gid: string, o: Record<string, any>, origin: stri
     '**Server setup** (run /setup again to change anything)',
     `Tasks channel: ${or(g.tasks_channel_id, (c) => `<#${c}>`)}`,
     `Dev feed channel: ${or(g.feed_channel_id, (c) => `<#${c}>`)}`,
+    `Attendance channel: ${or(g.attendance_channel_id, (c) => `<#${c}> (one thread per person)`)}`,
     `Lead role: ${or(g.lead_role_id, (r) => `<@&${r}>`)}`,
     `Repos: ${repoList(g).join(', ') || '_none_'}`,
     `Timezone ${s.tz} · shifts end ${s.shiftEnd} · auto-close ${s.graceMin} min later`,
@@ -177,47 +184,109 @@ async function setup(env: Env, gid: string, o: Record<string, any>, origin: stri
     `Secret: \`${g.webhook_secret}\``,
     'Content type: `application/json` · Events: Pushes, Pull requests, Pull request reviews, Workflow runs',
     '',
-    '_Make sure the bot can view and send messages in both channels._',
+    '_Make sure the bot can view and send messages in these channels. In the attendance channel it also needs Create Public Threads and Send Messages in Threads._',
   ].join('\n'), true);
 }
 
 // ---------- shifts ----------
 
-async function login(env: Env, gid: string, userId: string) {
+type ShiftResult = { text: string } | { error: string };
+
+async function login(env: Env, gid: string, userId: string): Promise<ShiftResult> {
   const start = now();
   try {
     await env.DB.prepare('INSERT INTO shifts (guild_id, user_id, start_at) VALUES (?, ?, ?)').bind(gid, userId, start).run();
   } catch (e) {
-    if (String(e).includes('UNIQUE')) return reply("You're already on shift. Use /logoff first.", true);
+    if (String(e).includes('UNIQUE')) return { error: "You're already on shift. Use /logoff first." };
     throw e;
   }
-  return reply(`🟢 <@${userId}> started their shift at ${ts(start, 't')}.`);
+  return { text: `🟢 <@${userId}> started their shift at ${ts(start, 't')}.` };
 }
 
-async function logoff(env: Env, gid: string, userId: string) {
+async function logoff(env: Env, gid: string, userId: string): Promise<ShiftResult> {
   const s = await openShift(env, gid, userId);
-  if (!s) return reply("You're not on shift. Use /login first.", true);
+  if (!s) return { error: "You're not on shift. Use /login first." };
   const end = now();
   const minutes = workedMinutes(s.start_at, end, s.break_minutes, s.break_start);
   const breaks = minutesBetween(s.start_at, end) - minutes;
   await env.DB.prepare('UPDATE shifts SET end_at = ?, minutes = ?, break_start = NULL WHERE id = ?').bind(end, minutes, s.id).run();
-  return reply(`🔴 <@${userId}> ended their shift: ${ts(s.start_at, 't')} → ${ts(end, 't')}, worked **${fmtMinutes(minutes)}**${breaks ? ` (${fmtMinutes(breaks)} break)` : ''}.`);
+  return { text: `🔴 <@${userId}> ended their shift: ${ts(s.start_at, 't')} → ${ts(end, 't')}, worked **${fmtMinutes(minutes)}**${breaks ? ` (${fmtMinutes(breaks)} break)` : ''}.` };
 }
 
-async function startBreak(env: Env, gid: string, userId: string) {
+async function startBreak(env: Env, gid: string, userId: string): Promise<ShiftResult> {
   const s = await openShift(env, gid, userId);
-  if (!s) return reply("You're not on shift.", true);
-  if (s.break_start) return reply("You're already on a break. Use /resume.", true);
+  if (!s) return { error: "You're not on shift." };
+  if (s.break_start) return { error: "You're already on a break. Use /resume." };
   await env.DB.prepare('UPDATE shifts SET break_start = ? WHERE id = ?').bind(now(), s.id).run();
-  return reply(`☕ <@${userId}> is on a break.`);
+  return { text: `☕ <@${userId}> is on a break.` };
 }
 
-async function resume(env: Env, gid: string, userId: string) {
+async function resume(env: Env, gid: string, userId: string): Promise<ShiftResult> {
   const s = await openShift(env, gid, userId);
-  if (!s?.break_start) return reply("You're not on a break.", true);
+  if (!s?.break_start) return { error: "You're not on a break." };
   const mins = minutesBetween(s.break_start, now());
   await env.DB.prepare('UPDATE shifts SET break_minutes = break_minutes + ?, break_start = NULL WHERE id = ?').bind(mins, s.id).run();
-  return reply(`▶️ <@${userId}> is back (break: ${fmtMinutes(mins)}).`);
+  return { text: `▶️ <@${userId}> is back (break: ${fmtMinutes(mins)}).` };
+}
+
+/**
+ * With an attendance channel: post in the member's own thread and tell them privately where it went.
+ * Without one: reply in the channel the command was used in, as before.
+ */
+function shiftReply(env: Env, ctx: ExecutionContext, g: Guild | null, i: any, gid: string, userId: string, text: string) {
+  const save = saveMember(env, gid, userId, memberName(i.member));
+  const channel = g?.attendance_channel_id;
+  if (!channel) {
+    ctx.waitUntil(save.catch(console.error));
+    return reply(text);
+  }
+  // Creating a thread can take more than Discord's 3 s, so answer privately now and fill in the result.
+  ctx.waitUntil(save
+    .then(() => postAttendance(env, gid, channel, userId, text))
+    .then((thread) => `${text}\nRecorded in your thread: <#${thread}>`)
+    .catch((e) => {
+      console.error(e);
+      return `${text}\n⚠️ Saved, but I couldn't post in <#${channel}>. An admin should give the bot Create Public Threads and Send Messages in Threads there.`;
+    })
+    .then((c) => editOriginal(env, i.token, c)));
+  return json({ type: 5, data: { flags: 64 } });
+}
+
+// ---------- timesheets ----------
+
+/** /timesheet [user] [days]: a CSV file of shifts, only shown to the lead who asked. */
+async function timesheetFile(env: Env, g: Guild, o: Record<string, any>) {
+  const { tz } = settings(env, g);
+  const days = o.days ?? 7;
+  const to = localDateTime(now(), tz)[0];
+  const from = localDateTime(new Date(Date.now() - (days - 1) * 86400000).toISOString(), tz)[0];
+  const rows = await timesheet(env, g, from, to, o.user);
+  const top = totals(rows).slice(0, 15).map((t) => `• ${t.name}: **${fmtMinutes(t.minutes)}** over ${t.days} day${t.days === 1 ? '' : 's'}`);
+  const content = rows.length
+    ? [`**Timesheet ${from} → ${to}** (${rows.length} shift${rows.length === 1 ? '' : 's'}, times in UTC${tz})`, ...top].join('\n')
+    : `No shifts between ${from} and ${to}.`;
+  const filename = `timesheet-${from}-to-${to}.csv`;
+  const form = new FormData();
+  form.append('payload_json', JSON.stringify({
+    type: 4,
+    data: { content: clip(content), flags: 64, allowed_mentions: { parse: [] }, attachments: rows.length ? [{ id: 0, filename }] : [] },
+  }));
+  if (rows.length) form.append('files[0]', new Blob([toCsv(rows)], { type: 'text/csv' }), filename);
+  return new Response(form);
+}
+
+/** /dashboard [reset]: a private link to the attendance web page. */
+async function dashboardLink(env: Env, g: Guild, reset: boolean, origin: string) {
+  let key = g.dash_key;
+  if (!key || reset) {
+    key = randomHex();
+    await env.DB.prepare('UPDATE guilds SET dash_key = ? WHERE guild_id = ?').bind(key, g.guild_id).run();
+  }
+  return reply([
+    `**Attendance dashboard:** ${origin}/dash/${g.guild_id}?key=${key}`,
+    'Anyone with this link can see every shift, so only share it with leads.',
+    reset ? 'The old link no longer works.' : 'If it leaks, run `/dashboard reset:True` to make a new one and turn the old one off.',
+  ].join('\n'), true);
 }
 
 // ---------- tasks ----------

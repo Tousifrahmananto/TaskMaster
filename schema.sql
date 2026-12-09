@@ -48,5 +48,16 @@ CREATE TABLE IF NOT EXISTS guilds (
   shift_end TEXT,
   grace_min INTEGER,
   webhook_secret TEXT NOT NULL,
-  gh_token_enc TEXT                -- AES-GCM with ENCRYPTION_KEY
+  gh_token_enc TEXT,               -- AES-GCM with ENCRYPTION_KEY
+  attendance_channel_id TEXT,      -- each member's login/logoff goes to their own thread here
+  dash_key TEXT                    -- secret in the /dashboard link
+);
+
+-- Display names for timesheets, and each member's attendance thread.
+CREATE TABLE IF NOT EXISTS members (
+  guild_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  thread_id TEXT,
+  PRIMARY KEY (guild_id, user_id)
 );
