@@ -69,6 +69,7 @@ const commands = [
     name: 'timesheet', description: 'Download shifts as a spreadsheet (leads only)',
     options: [
       { type: USER, name: 'user', description: 'Only this member' },
+      ...[2, 3, 4, 5].map((n) => ({ type: USER, name: `user${n}`, description: 'And this member' })),
       { type: INT, name: 'days', description: 'Look back this many days (default 7)', min_value: 1, max_value: 366 },
       { type: BOOL, name: 'file', description: 'Also attach a spreadsheet (CSV) for Excel or Google Sheets' },
     ],

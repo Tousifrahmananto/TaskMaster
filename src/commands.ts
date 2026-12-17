@@ -254,13 +254,13 @@ function shiftReply(env: Env, ctx: ExecutionContext, g: Guild | null, i: any, gi
 
 // ---------- timesheets ----------
 
-/** /timesheet [user] [days] [file]: a table of shifts (plus a CSV if asked), only shown to the lead who asked. */
+/** /timesheet [user … user5] [days] [file]: a table of shifts (plus a CSV if asked), only shown to the lead who asked. */
 async function timesheetFile(env: Env, g: Guild, o: Record<string, any>) {
   const { tz } = settings(env, g);
   const days = o.days ?? 7;
   const to = localDateTime(now(), tz)[0];
   const from = localDateTime(new Date(Date.now() - (days - 1) * 86400000).toISOString(), tz)[0];
-  const rows = await timesheet(env, g, from, to, o.user);
+  const rows = await timesheet(env, g, from, to, [o.user, o.user2, o.user3, o.user4, o.user5].filter(Boolean));
   if (!rows.length) return reply(`No shifts between ${from} and ${to}.`, true);
   const MAX = 40;
   const more = rows.length > MAX ? `\n…and ${rows.length - MAX} older shifts. Use \`file:True\` or /dashboard to see them all.` : '';

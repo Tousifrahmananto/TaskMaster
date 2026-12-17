@@ -67,15 +67,15 @@ export type Row = { date: string; name: string; login: string; logoff: string; b
 type ShiftRow = { user_id: string; name: string | null; start_at: string; end_at: string | null; minutes: number | null; break_minutes: number; break_start: string | null; auto_closed: number };
 
 /** Shifts that started in [fromDate, toDate] (team-local YYYY-MM-DD, inclusive), newest first. */
-export async function timesheet(env: Env, g: Guild, fromDate: string, toDate: string, userId?: string): Promise<Row[]> {
+export async function timesheet(env: Env, g: Guild, fromDate: string, toDate: string, userIds: string[] = []): Promise<Row[]> {
   const { tz } = settings(env, g);
   const from = parseDeadline(`${fromDate} 00:00`, tz)!;
   const to = new Date(Date.parse(parseDeadline(`${toDate} 00:00`, tz)!) + 86400000).toISOString();
   const res = await env.DB.prepare(
     `SELECT s.*, m.name FROM shifts s LEFT JOIN members m ON m.guild_id = s.guild_id AND m.user_id = s.user_id
-     WHERE s.guild_id = ? AND s.start_at >= ? AND s.start_at < ? ${userId ? 'AND s.user_id = ?' : ''}
+     WHERE s.guild_id = ? AND s.start_at >= ? AND s.start_at < ? ${userIds.length ? `AND s.user_id IN (${userIds.map(() => '?').join(',')})` : ''}
      ORDER BY s.start_at DESC LIMIT 5000`,
-  ).bind(...[g.guild_id, from, to, userId].filter((v) => v !== undefined)).all<ShiftRow>();
+  ).bind(g.guild_id, from, to, ...userIds).all<ShiftRow>();
   await fillNames(env, g.guild_id, res.results);
   return res.results.map((s) => toRow(s, tz));
 }
@@ -156,10 +156,10 @@ const dayLabel = (d: string) =>
 const mins = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
 
 export function dashboardHtml(o: {
-  rows: Row[]; members: { user_id: string; name: string }[]; from: string; to: string; user: string; gid: string; key: string; tz: string; today: string;
+  rows: Row[]; members: { user_id: string; name: string }[]; from: string; to: string; users: string[]; gid: string; key: string; tz: string; today: string;
 }): string {
   const link = (p: Record<string, string>) =>
-    esc(`?${new URLSearchParams({ key: o.key, ...(o.user ? { user: o.user } : {}), ...p })}`);
+    esc(`?${new URLSearchParams([['key', o.key], ...Object.entries(p), ...o.users.map((u) => ['user', u])])}`);
   const ranges: [string, string, string][] = [
     ['Today', o.today, o.today],
     ['Last 7 days', addDays(o.today, -6), o.today],
@@ -168,7 +168,7 @@ export function dashboardHtml(o: {
   ];
   const chips = ranges.map(([label, f, t]) =>
     `<a class="chip${f === o.from && t === o.to ? ' on' : ''}" href="${link({ from: f, to: t })}">${label}</a>`).join('');
-  const people = o.members.map((m) => `<option value="${esc(m.user_id)}"${m.user_id === o.user ? ' selected' : ''}>${esc(m.name)}</option>`).join('');
+  const people = o.members.map((m) => `<label class="person"><input type="checkbox" name="user" value="${esc(m.user_id)}"${o.users.includes(m.user_id) ? ' checked' : ''}>${esc(m.name)}</label>`).join('');
 
   const sum = totals(o.rows);
   const total = sum.reduce((a, t) => a + t.minutes, 0);
@@ -223,8 +223,14 @@ form{display:flex;flex-wrap:wrap;gap:12px 14px;align-items:end}
 .chip{padding:7px 12px;border-radius:999px;background:var(--panel);text-decoration:none;font-size:14px;font-weight:500;border:1px solid var(--rule)}
 .chip:hover{border-color:var(--green)}.chip.on{background:var(--green);border-color:var(--green);color:#fff}
 label{display:grid;gap:4px;font-size:12.5px;color:var(--mute);font-weight:600}
-input,select,button{font:inherit;min-height:42px;padding:6px 10px;border:1px solid var(--rule);border-radius:9px;background:#fff;color:var(--ink)}
+input,button{font:inherit;min-height:42px;padding:6px 10px;border:1px solid var(--rule);border-radius:9px;background:#fff;color:var(--ink)}
 button{background:var(--green);color:#fff;border-color:var(--green);font-weight:600;padding:0 18px;cursor:pointer}
+fieldset{border:0;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px;max-height:150px;overflow-y:auto}
+legend{font-size:12.5px;color:var(--mute);font-weight:600;padding:0;margin-bottom:4px}
+.person{display:flex;align-items:center;gap:8px;min-height:42px;padding:0 12px;border:1px solid var(--rule);border-radius:9px;font-size:14px;font-weight:500;color:var(--ink);cursor:pointer}
+.person:has(:checked){border-color:var(--green);background:var(--panel)}
+.person input{min-height:0;width:16px;height:16px;margin:0;accent-color:var(--green)}
+button.dl{border-color:var(--lime);background:var(--lime);color:#0b2a24}button.dl:focus-visible{outline-color:#fff}
 :focus-visible{outline:2px solid var(--green);outline-offset:2px}
 .stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin-bottom:16px}
 .stat{background:#fff;border:1px solid var(--rule);border-radius:14px;padding:14px 16px}
@@ -248,17 +254,18 @@ td.who{font-weight:600}.n{text-align:right}.mute{color:var(--mute)}small{color:v
 th.tl{width:34%;min-width:180px}
 td.tl span{position:relative;display:block;height:10px;background:repeating-linear-gradient(90deg,var(--panel) 0 calc(25% - 1px),var(--rule) calc(25% - 1px) 25%);border-radius:5px}
 td.tl i{position:absolute;top:0;bottom:0;background:var(--green);border-radius:5px}.is-live td.tl i{background:#7dbb2a}
+@media(max-width:600px){.tl{display:none}th,td{padding:9px 4px}}
 .empty{text-align:center;color:var(--mute);padding:28px}
 </style></head><body>
 <header><div class="top"><div><h1>Attendance</h1><p>${esc(dayLabel(o.from))} – ${esc(dayLabel(o.to))} · times in UTC${esc(o.tz)}</p></div>
-<a class="dl" href="/dash/${o.gid}.csv${link({ from: o.from, to: o.to })}">Download CSV</a></div></header>
+<button class="dl" form="filter" formaction="/dash/${o.gid}.csv">Download CSV</button></div></header>
 <main>
-<div class="card"><form method="get">
+<div class="card"><form id="filter" method="get">
 <div class="chips">${chips}</div>
 <input type="hidden" name="key" value="${esc(o.key)}">
 <label>From<input type="date" name="from" value="${o.from}" required></label>
 <label>To<input type="date" name="to" value="${o.to}" required></label>
-<label>Person<select name="user"><option value="">Everyone</option>${people}</select></label>
+<fieldset><legend>People (tick none for everyone)</legend>${people}</fieldset>
 <button type="submit">Show</button>
 </form></div>
 <div class="stats">${stats}</div>
@@ -279,8 +286,8 @@ export async function handleDashboard(env: Env, gid: string, csv: boolean, param
   const isDate = (d: string | null) => !!d && /^\d{4}-\d{2}-\d{2}$/.test(d) && parseDeadline(`${d} 00:00`, tz) !== null;
   const to = isDate(params.get('to')) ? params.get('to')! : today;
   const from = isDate(params.get('from')) ? params.get('from')! : localDateTime(new Date(Date.now() - 29 * 86400000).toISOString(), tz)[0];
-  const user = /^\d{15,22}$/.test(params.get('user') ?? '') ? params.get('user')! : '';
-  const rows = await timesheet(env, g, from, to, user || undefined);
+  const users = params.getAll('user').filter((u) => /^\d{15,22}$/.test(u)).slice(0, 50); // D1 allows 100 values per query
+  const rows = await timesheet(env, g, from, to, users);
   const headers = { 'cache-control': 'no-store', 'x-robots-tag': 'noindex', 'referrer-policy': 'no-referrer' };
   if (csv) {
     return new Response(toCsv(rows), {
@@ -288,7 +295,7 @@ export async function handleDashboard(env: Env, gid: string, csv: boolean, param
     });
   }
   const members = (await env.DB.prepare('SELECT user_id, name FROM members WHERE guild_id = ? ORDER BY name COLLATE NOCASE').bind(gid).all<{ user_id: string; name: string }>()).results;
-  return new Response(dashboardHtml({ rows, members, from, to, user, gid, key, tz, today }), {
+  return new Response(dashboardHtml({ rows, members, from, to, users, gid, key, tz, today }), {
     headers: { ...headers, 'content-type': 'text/html; charset=utf-8' },
   });
 }

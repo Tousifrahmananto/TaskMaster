@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { toRow, toCsv, toTable, totals } from '../src/attendance';
+import { toRow, toCsv, toTable, totals, dashboardHtml } from '../src/attendance';
 import { localDateTime } from '../src/time';
 import { submitError, reviewError, isAdmin } from '../src/commands';
 import { encrypt, decrypt } from '../src/crypt';
@@ -173,6 +173,14 @@ describe('attendance timesheet', () => {
       '12-08  Rafi            21:00  on shift  0h 5m',
     ]);
     expect(toTable([r, r, r], 2).split('\n')).toHaveLength(3);
+  });
+
+  it('keeps several people ticked on the dashboard and in its range links', () => {
+    const members = ['1', '2', '3'].map((user_id) => ({ user_id, name: `<b>${user_id}` }));
+    const html = dashboardHtml({ rows: [], members, from: '2026-12-01', to: '2026-12-08', users: ['1', '3'], gid: '9', key: 'k', tz: '+06:00', today: '2026-12-08' });
+    expect([...html.matchAll(/value="(\d)" checked/g)].map((m) => m[1])).toEqual(['1', '3']);
+    expect(html).toContain('user=1&#38;user=3');
+    expect(html).not.toContain('<b>1');
   });
 
   it('totals per person', () => {

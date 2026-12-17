@@ -123,7 +123,7 @@ After that, the bot pings you in the feed channel when your CI run fails or some
 | `/assign user description deadline` | Lead | Create a task. Deadline format: `2026-12-31 17:00`. |
 | *Approve* / *Request changes* | Lead | Buttons on the review request. Request changes asks for a note, reopens the task, and pings the assignee. |
 | `/report [days]` | Lead | Hours, shifts, auto-closed shifts and approved tasks per person. Default 7 days, up to 90. |
-| `/timesheet [user] [days]` | Lead | A CSV file of shifts (date, name, login, logoff, break, worked) that opens in Excel or Google Sheets. Default 7 days. |
+| `/timesheet [user … user5] [days] [file]` | Lead | A table of shifts with totals per person. Pick up to five people, or none for everyone. `file:True` also attaches a CSV for Excel or Google Sheets. Default 7 days. |
 | `/dashboard [reset]` | Lead | A private link to a web page listing every shift, with date and person filters, totals and a CSV download. `reset:True` turns the old link off. |
 | `/git commits [repo] [branch] [count]` | Everyone | Latest commits. |
 | `/git pr number [repo]` | Everyone | One PR: state, branches, size, reviews. |
