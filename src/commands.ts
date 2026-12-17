@@ -2,7 +2,7 @@ import { Env, Guild, Task, Shift, json, reply, ts, postMessage, editOriginal, cl
 import { gitCommits, gitPr, gitPrs, repoList } from './github';
 import { parseDeadline, fmtMinutes, minutesBetween, workedMinutes, tzMinutes } from './time';
 import { encrypt, githubToken, randomHex } from './crypt';
-import { memberName, saveMember, postAttendance, timesheet, toCsv, totals } from './attendance';
+import { memberName, saveMember, postAttendance, timesheet, toCsv, toTable, totals } from './attendance';
 import { localDateTime } from './time';
 
 // ---------- pure helpers (unit tested) ----------
@@ -254,24 +254,33 @@ function shiftReply(env: Env, ctx: ExecutionContext, g: Guild | null, i: any, gi
 
 // ---------- timesheets ----------
 
-/** /timesheet [user] [days]: a CSV file of shifts, only shown to the lead who asked. */
+/** /timesheet [user] [days] [file]: a table of shifts (plus a CSV if asked), only shown to the lead who asked. */
 async function timesheetFile(env: Env, g: Guild, o: Record<string, any>) {
   const { tz } = settings(env, g);
   const days = o.days ?? 7;
   const to = localDateTime(now(), tz)[0];
   const from = localDateTime(new Date(Date.now() - (days - 1) * 86400000).toISOString(), tz)[0];
   const rows = await timesheet(env, g, from, to, o.user);
-  const top = totals(rows).slice(0, 15).map((t) => `• ${t.name}: **${fmtMinutes(t.minutes)}** over ${t.days} day${t.days === 1 ? '' : 's'}`);
-  const content = rows.length
-    ? [`**Timesheet ${from} → ${to}** (${rows.length} shift${rows.length === 1 ? '' : 's'}, times in UTC${tz})`, ...top].join('\n')
-    : `No shifts between ${from} and ${to}.`;
+  if (!rows.length) return reply(`No shifts between ${from} and ${to}.`, true);
+  const MAX = 40;
+  const more = rows.length > MAX ? `\n…and ${rows.length - MAX} older shifts. Use \`file:True\` or /dashboard to see them all.` : '';
+  const embed = {
+    title: `Timesheet ${from} → ${to}`,
+    color: 0x00463c,
+    description: clip('```\n' + toTable(rows, MAX) + '\n```' + more, 4096),
+    fields: totals(rows).slice(0, 25).map((t) => ({
+      name: clip(t.name, 256),
+      value: `**${fmtMinutes(t.minutes)}** · ${t.days} day${t.days === 1 ? '' : 's'} · ${t.shifts} shift${t.shifts === 1 ? '' : 's'}`,
+      inline: true,
+    })),
+    footer: { text: `${rows.length} shift${rows.length === 1 ? '' : 's'} · times in UTC${tz}${o.file ? '' : ' · add file:True for a spreadsheet'}` },
+  };
+  const data = { embeds: [embed], flags: 64, allowed_mentions: { parse: [] } };
+  if (!o.file) return json({ type: 4, data });
   const filename = `timesheet-${from}-to-${to}.csv`;
   const form = new FormData();
-  form.append('payload_json', JSON.stringify({
-    type: 4,
-    data: { content: clip(content), flags: 64, allowed_mentions: { parse: [] }, attachments: rows.length ? [{ id: 0, filename }] : [] },
-  }));
-  if (rows.length) form.append('files[0]', new Blob([toCsv(rows)], { type: 'text/csv' }), filename);
+  form.append('payload_json', JSON.stringify({ type: 4, data: { ...data, attachments: [{ id: 0, filename }] } }));
+  form.append('files[0]', new Blob([toCsv(rows)], { type: 'text/csv' }), filename);
   return new Response(form);
 }
 

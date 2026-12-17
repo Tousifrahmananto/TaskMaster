@@ -70,6 +70,7 @@ const commands = [
     options: [
       { type: USER, name: 'user', description: 'Only this member' },
       { type: INT, name: 'days', description: 'Look back this many days (default 7)', min_value: 1, max_value: 366 },
+      { type: BOOL, name: 'file', description: 'Also attach a spreadsheet (CSV) for Excel or Google Sheets' },
     ],
   },
   {

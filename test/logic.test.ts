@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { toRow, toCsv, totals } from '../src/attendance';
+import { toRow, toCsv, toTable, totals } from '../src/attendance';
 import { localDateTime } from '../src/time';
 import { submitError, reviewError, isAdmin } from '../src/commands';
 import { encrypt, decrypt } from '../src/crypt';
@@ -163,6 +163,16 @@ describe('attendance timesheet', () => {
     const [head, row] = csv.replace('﻿', '').trim().split('\r\n');
     expect(head).toBe('"Date","Name","Login","Logoff","Break","Worked","Worked (hours)","Auto-closed"');
     expect(row).toBe('"2026-12-08","\'=HYPERLINK(""x"")","14:01","20:30","0h 20m","6h 9m","6.15",""');
+  });
+
+  it('lines up a table for Discord', () => {
+    const r = { date: '2026-12-08', name: 'A very long display name', login: '21:00', logoff: '2026-12-09 01:30', breakMin: 0, worked: 270, auto: true };
+    expect(toTable([r, { ...r, name: 'Rafi', logoff: 'on shift', worked: 5, auto: false }]).split('\n')).toEqual([
+      'Date   Name            In     Out       Worked',
+      '12-08  A very long d…  21:00  01:30+1   4h 30m (auto)',
+      '12-08  Rafi            21:00  on shift  0h 5m',
+    ]);
+    expect(toTable([r, r, r], 2).split('\n')).toHaveLength(3);
   });
 
   it('totals per person', () => {

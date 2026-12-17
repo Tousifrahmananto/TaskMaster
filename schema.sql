@@ -61,5 +61,6 @@ CREATE TABLE IF NOT EXISTS members (
   user_id TEXT NOT NULL,
   name TEXT NOT NULL,
   thread_id TEXT,
+  history_posted INTEGER NOT NULL DEFAULT 0, -- earlier shifts copied into the thread
   PRIMARY KEY (guild_id, user_id)
 );
